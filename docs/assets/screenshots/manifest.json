@@ -1,0 +1,154 @@
+{
+  "generatedAt": "2026-12-02T01:51:00+05:30",
+  "captureDate": "2026-12-02",
+  "previewBaseUrl": "https://transactx-frontend-git-feat-u-52c6cd-whoevenisshubhams-projects.vercel.app",
+  "deployedCommit": "ae01110719f8a58db7897e48408e60d838397834",
+  "deployedBranch": "feat/uiux-redesign",
+  "totalScreenshots": 16,
+  "screenshots": [
+    {
+      "filename": "landing-dark.png",
+      "route": "/",
+      "viewport": "1440x900",
+      "theme": "Obsidian Carbon (dark)",
+      "persona": "Public visitor",
+      "sourceType": "live-preview-frontend-illustrative-hero",
+      "description": "Landing page hero in Obsidian Carbon dark theme showing the payment receipt and switch topology preview card."
+    },
+    {
+      "filename": "landing-light.png",
+      "route": "/",
+      "viewport": "1440x900",
+      "theme": "Warm Editorial Alabaster (light)",
+      "persona": "Public visitor",
+      "sourceType": "live-preview-frontend-illustrative-hero",
+      "description": "Landing page hero in Warm Editorial Alabaster light theme alongside headline invariant counters."
+    },
+    {
+      "filename": "showcase-blueprint.png",
+      "route": "/",
+      "viewport": "1440x900",
+      "theme": "Obsidian Carbon (dark)",
+      "persona": "Public visitor",
+      "sourceType": "live-preview-frontend-interactive",
+      "description": "Expanded interactive system architecture Blueprint Explorer modal showing switch, bank schema, outbox worker, and Merkle paths."
+    },
+    {
+      "filename": "showcase-overview.png",
+      "route": "/showcase",
+      "viewport": "1440x900",
+      "theme": "Obsidian Carbon (dark)",
+      "persona": "Public visitor",
+      "sourceType": "live-preview-synthetic-scenario-library",
+      "description": "Guided 8-story payment reliability scenario library with read-only synthetic records and explicit truth caveats."
+    },
+    {
+      "filename": "showcase-playground.png",
+      "route": "/showcase",
+      "viewport": "1440x900",
+      "theme": "Obsidian Carbon (dark)",
+      "persona": "Public visitor",
+      "sourceType": "live-preview-frontend-interactive",
+      "description": "Interactive Systems & Motion Playground with Particle Rail Topology, Procedural Web Audio, Dot-Matrix Telemetry Sentinel, and 3D Isometric Vault Cube."
+    },
+    {
+      "filename": "customer-dark.png",
+      "route": "/",
+      "viewport": "1440x900",
+      "theme": "Obsidian Carbon (dark)",
+      "persona": "Customer (Alice Demo, alice@transactx)",
+      "sourceType": "live-preview-demo-api",
+      "description": "Authenticated Customer Overview dashboard in Obsidian Carbon dark theme displaying simulated Bank A balance and recent activity."
+    },
+    {
+      "filename": "customer-light.png",
+      "route": "/",
+      "viewport": "1440x900",
+      "theme": "Warm Editorial Alabaster (light)",
+      "persona": "Customer (Alice Demo, alice@transactx)",
+      "sourceType": "live-preview-demo-api",
+      "description": "Authenticated Customer Overview dashboard in Warm Editorial Alabaster light theme with filterable recent transactions."
+    },
+    {
+      "filename": "customer-send.png",
+      "route": "/pay",
+      "viewport": "1440x900",
+      "theme": "Obsidian Carbon (dark)",
+      "persona": "Customer (Alice Demo, alice@transactx)",
+      "sourceType": "live-preview-demo-api",
+      "description": "Customer Send Money workflow showing step-by-step recipient resolution, integer-paise amount entry, and consensus guarantees."
+    },
+    {
+      "filename": "merchant-dashboard.png",
+      "route": "/merchant",
+      "viewport": "1440x900",
+      "theme": "Obsidian Carbon (dark)",
+      "persona": "Merchant (Demo Store, store@transactx)",
+      "sourceType": "live-preview-demo-api",
+      "description": "Authenticated Merchant Dashboard showing Bank B account position, completed receipts, receive station card, and incoming activity."
+    },
+    {
+      "filename": "merchant-receive-qr.png",
+      "route": "/merchant/receive",
+      "viewport": "1440x900",
+      "theme": "Obsidian Carbon (dark)",
+      "persona": "Merchant (Demo Store, store@transactx)",
+      "sourceType": "live-preview-demo-api",
+      "description": "Merchant Receive / QR workspace with TransactX simulated payment QR code, export controls, and verification instructions."
+    },
+    {
+      "filename": "merchant-settlement.png",
+      "route": "/merchant/settlement",
+      "viewport": "1440x900",
+      "theme": "Obsidian Carbon (dark)",
+      "persona": "Merchant (Demo Store, store@transactx)",
+      "sourceType": "live-preview-demo-api",
+      "description": "Merchant Settlement status breakdown by state with payment references, route provenance, and settlement timestamps."
+    },
+    {
+      "filename": "operator-worklist.png",
+      "route": "/console/worklist",
+      "viewport": "1440x900",
+      "theme": "Obsidian Carbon (dark)",
+      "persona": "Operator (OPS_VIEWER demo session)",
+      "sourceType": "live-preview-demo-api",
+      "description": "Operations Console recovery worklist showing simulation mode, live SSE connection badge, and multi-axis investigation filters."
+    },
+    {
+      "filename": "operator-analytics.png",
+      "route": "/console/analytics",
+      "viewport": "1440x900",
+      "theme": "Obsidian Carbon (dark)",
+      "persona": "Operator (OPS_VIEWER demo session)",
+      "sourceType": "live-preview-demo-api",
+      "description": "Operations Console analytics view with advisory baseline disclosure and UTC windowed latency/failure panels."
+    },
+    {
+      "filename": "mobile-landing.png",
+      "route": "/",
+      "viewport": "390x844",
+      "theme": "Obsidian Carbon (dark)",
+      "persona": "Public visitor",
+      "sourceType": "live-preview-frontend-illustrative-hero",
+      "description": "Responsive mobile landing page at 390x844 viewport with zero horizontal overflow."
+    },
+    {
+      "filename": "mobile-customer.png",
+      "route": "/",
+      "viewport": "390x844",
+      "theme": "Obsidian Carbon (dark)",
+      "persona": "Customer (Alice Demo, alice@transactx)",
+      "sourceType": "live-preview-demo-api",
+      "description": "Responsive mobile Customer Overview at 390x844 with compact header and bottom persona navigation bar."
+    },
+    {
+      "filename": "mobile-merchant.png",
+      "route": "/merchant",
+      "viewport": "390x844",
+      "theme": "Obsidian Carbon (dark)",
+      "persona": "Merchant (Demo Store, store@transactx)",
+      "sourceType": "live-preview-demo-api",
+      "description": "Responsive mobile Merchant Dashboard at 390x844 with stacked account metrics and bottom navigation bar."
+    }
+  ]
+}
