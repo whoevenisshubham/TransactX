@@ -1,4 +1,18 @@
-flowchart LR
-    User[Browser] -->|HTTPS| Vercel["Vercel<br/>transactx-frontend.vercel.app"]
-    Vercel -->|VITE_API_BASE_URL| Render["Render Web Service<br/>transactx-demo-api<br/>(API + Bank A/B + Worker)"]
-    Render -->|TLS + SQL| Neon[("Neon PostgreSQL 18<br/>central, bank_a, bank_b")]
+flowchart TB
+    Browser["User Browser<br/>Static SW Shell + IndexedDB"] -->|"HTTPS (CORS Verified)"| Vercel["Vercel Project: transactx-frontend<br/>Production: release/transactx-v2 -> transactx-frontend.vercel.app<br/>Preview: feat/uiux-redesign -> PR #33 Preview URL"]
+    Vercel -->|"VITE_API_BASE_URL<br/>https://transactx-demo-api.onrender.com"| Render["Render Service: transactx-demo-api<br/>Branch: release/transactx-v2 | Auto-Deploy: OFF<br/>Docker image (deploy/render/Dockerfile)"]
+
+    subgraph RenderContainer["Single-Host Demo Container (cmd/demo-host, free tier)"]
+        Gateway["demo-host Gateway (:10000)<br/>Bounded wake + request admission"]
+        API["cmd/api (127.0.0.1:18080)"]
+        BankA["cmd/bank-a (127.0.0.1:18081)"]
+        BankB["cmd/bank-b (127.0.0.1:18082)"]
+        Worker["cmd/worker (background)"]
+        Gateway --> API
+        API -->|"loopback HTTP"| BankA & BankB
+        Worker -->|"loopback HTTP"| BankA & BankB
+    end
+
+    Render --- RenderContainer
+    API & Worker -->|"TLS + pgxpool (max 4)"| Neon[("Neon PostgreSQL 18 (neondb)<br/>public, bank_a, bank_b schemas")]
+    BankA & BankB -->|"TLS"| Neon

@@ -1,9 +1,12 @@
 stateDiagram-v2
-    [*] --> QUEUED: User submits offline
-    QUEUED --> SYNCING: Online + verified session + lease
-    SYNCING --> COMPLETED: API 200/201 terminal
-    SYNCING --> RETRYABLE: 5xx / network / lease expired
-    RETRYABLE --> SYNCING: Backoff + online
-    SYNCING --> FAILED: Definitive 4xx
-    FAILED --> [*]
+    [*] --> QUEUED: User confirms payment while offline<br/>(IndexedDB OfflineIntentQueue, ownerUserId = current user)
+    QUEUED --> SYNCING: Navigator online + verified session +<br/>acquire lease (leaseExpiresAt = now + TTL)
+    SYNCING --> SYNCING: Lease heartbeat / expiry check
+    SYNCING --> COMPLETED: POST 200/201 terminal (COMPLETED / duplicate idempotency key)
+    SYNCING --> COMPLETED: Active GET /payments/idempotency/{key} confirms terminal
+    SYNCING --> RETRYABLE: 5xx / timeout / 401/403 / lost network / expired lease
+    RETRYABLE --> SYNCING: Backoff elapsed + user manually retries or reconnects
+    SYNCING --> FAILED: Definitive 4xx validation or policy rejection
+    QUEUED --> [*]: Switched account cannot replay another ownerUserId queue
     COMPLETED --> [*]
+    FAILED --> [*]
