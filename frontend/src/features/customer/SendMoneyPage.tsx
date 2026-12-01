@@ -4,7 +4,6 @@ import { api, ApiError } from "../../api";
 import {
   Amount,
   Avatar,
-  Badge,
   Button,
   Icon,
   InlineError,
@@ -26,7 +25,6 @@ import {
   computePayloadHash,
   StorageUnavailableError,
   type DurableUnresolvedIntent,
-  type DurableUnresolvedStore,
 } from "../../unresolvedStore";
 import type { SendMoneyPageProps } from "./types";
 
@@ -92,18 +90,25 @@ export function SendMoneyPage({
       setClientRequestId(initialUnresolvedIntent.clientRequestId);
       setStage("uncertain");
     } else if (unresolvedStore) {
-      void unresolvedStore.getActive().then((active) => {
-        if (active) {
-          setUnresolvedIntent(active);
-          setRecipient(active.recipient);
-          setRecipientInput(active.recipient.paymentIdentifier);
-          setAmount(active.amount || (active.amountPaise / 100).toFixed(2));
-          setNote(active.note);
-          setIdempotencyKey(active.idempotencyKey);
-          setClientRequestId(active.clientRequestId);
-          setStage("uncertain");
-        }
-      });
+      let cancelled = false;
+      void unresolvedStore
+        .getActive()
+        .then((active) => {
+          if (!cancelled && active) {
+            setUnresolvedIntent(active);
+            setRecipient(active.recipient);
+            setRecipientInput(active.recipient.paymentIdentifier);
+            setAmount(active.amount || (active.amountPaise / 100).toFixed(2));
+            setNote(active.note);
+            setIdempotencyKey(active.idempotencyKey);
+            setClientRequestId(active.clientRequestId);
+            setStage("uncertain");
+          }
+        })
+        .catch(() => undefined);
+      return () => {
+        cancelled = true;
+      };
     }
   }, [initialUnresolvedIntent, unresolvedStore]);
 
@@ -461,7 +466,6 @@ export function SendMoneyPage({
         );
       }
     } catch (caught) {
-      const now = new Date().toISOString();
       if (caught instanceof ApiError && caught.status === 404) {
         setStatusCheckError(
           "Payment not yet found on the ledger. It may still be processing in flight. Your transaction identity is preserved and safe to retry."
@@ -508,7 +512,6 @@ export function SendMoneyPage({
         recipient={targetRecipient}
         amount={targetAmount}
         note={targetNote}
-        account={account}
         idempotencyKey={idempotencyKey}
         onBack={editPayment}
         onConfirm={() => void submitPayment()}
@@ -575,7 +578,6 @@ export function SendMoneyPage({
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Main 4-step progressive flow card */}
         <section className="lg:col-span-8 flex flex-col gap-6">
           <form className="pay-form" onSubmit={continueToConfirm}>
             {unresolvedIntent && (
@@ -925,7 +927,6 @@ function ConfirmPayment({
   recipient,
   amount,
   note,
-  account,
   idempotencyKey,
   onBack,
   onConfirm,
@@ -934,7 +935,6 @@ function ConfirmPayment({
   recipient: Recipient;
   amount: number;
   note: string;
-  account?: { bankName?: string; bankCode?: string; accountNumber?: string };
   idempotencyKey: string | null;
   onBack: () => void;
   onConfirm: () => void;
@@ -1188,6 +1188,8 @@ function PaymentResult({
     setRefreshing(true);
     try {
       onPayment(await api.payment(payment.id, token));
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : "Could not refresh payment status.");
     } finally {
       setRefreshing(false);
     }

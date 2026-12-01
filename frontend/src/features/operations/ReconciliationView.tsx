@@ -2,11 +2,12 @@ import React, { useEffect, useRef, useState } from "react";
 import { api } from "../../api";
 import { Button, InlineError, PageHeader } from "../../components";
 import { DotSentinel } from "../../components/effects";
+import type { ReconciliationDiscrepancy, ReconciliationRun } from "./types";
 
 export function ReconciliationView({ token, liveRevision }: { token: string; liveRevision: number }) {
-  const [runs, setRuns] = useState<any[]>([]);
-  const [selected, setSelected] = useState<any>(null);
-  const [discrepancies, setDiscrepancies] = useState<any[]>([]);
+  const [runs, setRuns] = useState<ReconciliationRun[]>([]);
+  const [selected, setSelected] = useState<ReconciliationRun | null>(null);
+  const [discrepancies, setDiscrepancies] = useState<ReconciliationDiscrepancy[]>([]);
   const [offset, setOffset] = useState(0);
   const [limit] = useState(50);
   const [totalDiscrepancies, setTotalDiscrepancies] = useState<number | null>(null);
@@ -51,7 +52,7 @@ export function ReconciliationView({ token, liveRevision }: { token: string; liv
     }
   }
 
-  async function choose(run: any) {
+  async function choose(run: ReconciliationRun) {
     setSelected(run);
     setDiscrepancies([]);
     setTotalDiscrepancies(null);

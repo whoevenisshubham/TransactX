@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { Amount, BrandMark, Button, EmptyState, Icon, PageHeader, PaymentRow } from "../../components";
-import { SpotlightCard, DotSentinel, StaggerGroup, StaggerItem, useAudioEngine } from "../../components/effects";
+import { SpotlightCard, DotSentinel, useAudioEngine } from "../../components/effects";
 import { CopyValue } from "../../shared/CopyValue";
 import { firstName } from "../../shared/presentation";
 import type { CustomerDashboardProps } from "./types";

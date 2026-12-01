@@ -82,3 +82,45 @@ export interface NavigationGroup {
   admin: boolean;
   links: NavigationLink[];
 }
+
+export interface ReconciliationRun {
+  id: string;
+  participantId: string;
+  scopeFrom: string;
+  scopeTo: string;
+  startedAt: string;
+  status: string;
+  recordCount: number;
+  discrepancyCount: number;
+  canonicalRoot?: string;
+  participantRoot?: string;
+  canonicalVersion?: string;
+  algorithmVersion?: string;
+  elapsedNs: number;
+  nodesVisited: number;
+  recordsInspected: number;
+  bytesExamined: number;
+  divergentBuckets: number;
+  divergentRecords: number;
+  errorMessage?: string;
+}
+
+export interface ReconciliationDiscrepancy {
+  id?: string;
+  mismatchCategory: string;
+  bucketKey: string;
+  evidence?: {
+    operation_id?: string;
+    [key: string]: unknown;
+  };
+}
+
+export interface ReconciliationRunsPage {
+  items: ReconciliationRun[];
+}
+
+export interface ReconciliationDiscrepancyPage {
+  items: ReconciliationDiscrepancy[];
+  total?: number;
+  nextOffset?: number | null;
+}

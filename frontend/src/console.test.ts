@@ -12,7 +12,6 @@ import {
   deriveOperationalTargets,
   buildChaosPayload,
   SUPPORTED_CHAOS_TYPES,
-  type ChaosFaultType,
 } from "./console";
 import type { ConsoleView, CircuitTargetSnapshot } from "./types";
 

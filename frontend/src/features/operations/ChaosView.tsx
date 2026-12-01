@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api } from "../../api";
-import { Button, InlineError, PageHeader, Skeleton } from "../../components";
+import { Button, InlineError, PageHeader } from "../../components";
 import { DotSentinel, useAudioEngine } from "../../components/effects";
 import type { ChaosScenario } from "./types";
-import { ConsoleIcon } from "./ConsoleIcon";
+import { ConsoleIcon, ConsoleSkeleton } from "./ConsoleIcon";
 import { formatIso } from "./format";
 import { buildChaosPayload, type ChaosFaultType } from "./chaos";
 import { deriveOperationalTargets } from "../../ops/adminTargets";
@@ -376,19 +376,5 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
         </>
       )}
     </>
-  );
-}
-
-function ConsoleSkeleton() {
-  return (
-    <div style={{ display: "grid", gap: "1rem" }}>
-      <Skeleton className="skeleton-heading" />
-      <div className="console-grid-4">
-        <Skeleton className="skeleton-block" />
-        <Skeleton className="skeleton-block" />
-        <Skeleton className="skeleton-block" />
-        <Skeleton className="skeleton-block" />
-      </div>
-    </div>
   );
 }

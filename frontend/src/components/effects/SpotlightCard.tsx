@@ -1,6 +1,13 @@
 import React, { useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
 
+const ACCENT_MAP: Record<string, string> = {
+  cobalt: "rgba(59, 130, 246, 0.16)",
+  emerald: "rgba(16, 185, 129, 0.16)",
+  amber: "rgba(245, 158, 11, 0.16)",
+  crimson: "rgba(239, 68, 68, 0.16)",
+};
+
 export function SpotlightCard({
   children,
   className = "",
@@ -46,6 +53,7 @@ export function SpotlightCard({
   };
 
   const Tag = as;
+  const resolvedAccent = ACCENT_MAP[accent] ?? accent;
 
   return (
     <Tag
@@ -70,7 +78,7 @@ export function SpotlightCard({
         className="pointer-events-none absolute inset-0 transition-opacity duration-300"
         style={{
           opacity: coords.active ? 1 : 0,
-          background: `radial-gradient(360px circle at ${coords.x}% ${coords.y}%, ${accent}, transparent 70%)`,
+          background: `radial-gradient(360px circle at ${coords.x}% ${coords.y}%, ${resolvedAccent}, transparent 70%)`,
         }}
       />
       {children}

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowRight, ArrowUpRight, Sparkles, Activity, RotateCcw } from "lucide-react";
+import { ArrowUpRight, Sparkles, Activity, RotateCcw } from "lucide-react";
 import { BrandMark } from "../../components";
 import {
   SpotlightCard,

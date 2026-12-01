@@ -262,8 +262,6 @@ describe("Milestone 20-R.4 Code Review Closure & Customer State Correctness", ()
 
     it("ReconciliationView: pagination Previous button is enabled on offset > 0 even if page has 0 items", () => {
       const offset = 50;
-      const limit = 50;
-      const discrepancies: unknown[] = [];
 
       // Logic check: if discrepancies.length === 0, Previous button should still be available if offset > 0
       const shouldRenderPrevious = offset > 0;

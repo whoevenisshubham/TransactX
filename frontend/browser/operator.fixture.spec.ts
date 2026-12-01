@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { installFixtureApi, fulfillFixture, fixture, worklistFixture, paymentId } from "./support/opsFixtures";
+import { installFixtureApi, fulfillFixture, worklistFixture, paymentId } from "./support/opsFixtures";
 
 const widths = process.env.TX_QA_WIDTHS ? process.env.TX_QA_WIDTHS.split(",").map(Number) : [1440, 390];
 if (widths.some(width => !Number.isInteger(width) || width < 320 || width > 1920)) throw new Error("Invalid QA width");

@@ -1,7 +1,6 @@
 import { lazy, Suspense, StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "motion/react";
 import { Toaster } from "sonner";
 import { api, ApiError } from "./api";
@@ -20,19 +19,6 @@ import "./design/experience.css";
 import "./design/visual-reset.css";
 
 export { parsePaise } from "./money";
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 10_000,
-      retry: 1,
-      refetchOnWindowFocus: false,
-    },
-    mutations: {
-      retry: false, // Critical invariant: zero automatic retry for financial mutations
-    },
-  },
-});
 
 const CustomerShell = lazy(() => import("./customer/CustomerShell").then(module => ({ default: module.CustomerShell })));
 const MerchantShell = lazy(() => import("./merchant/MerchantShell").then(module => ({ default: module.MerchantShell })));
@@ -97,12 +83,10 @@ function App() {
   }, [token]);
 
   function authenticated(nextToken: string) {
-    queryClient.clear();
     sessionStorage.setItem("transactx.token", nextToken);
     setToken(nextToken);
   }
   function logout() {
-    queryClient.clear();
     sessionStorage.removeItem("transactx.token");
     sessionStorage.removeItem("transactx.profile");
     window.history.replaceState({}, "", "/login");
@@ -207,21 +191,19 @@ function ThemedToaster() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <ThemeProvider>
-          <MotionConfig reducedMotion="user">
-            <AudioProvider>
-              <App />
-              <CommandPalette />
-              <CelebrationOverlay />
-              <CursorFollower />
-              <ThemedToaster />
-            </AudioProvider>
-          </MotionConfig>
-        </ThemeProvider>
-      </BrowserRouter>
-    </QueryClientProvider>
+    <BrowserRouter>
+      <ThemeProvider>
+        <MotionConfig reducedMotion="user">
+          <AudioProvider>
+            <App />
+            <CommandPalette />
+            <CelebrationOverlay />
+            <CursorFollower />
+            <ThemedToaster />
+          </AudioProvider>
+        </MotionConfig>
+      </ThemeProvider>
+    </BrowserRouter>
   </StrictMode>
 );
 

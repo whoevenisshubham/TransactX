@@ -194,7 +194,7 @@ export type BucketID = {
 
 export type IntegrityProof = {
   operationId: string;
-  record: any;
+  record: Record<string, unknown>;
   leafHashHex: string;
   bucketId: BucketID;
   participantId: string;

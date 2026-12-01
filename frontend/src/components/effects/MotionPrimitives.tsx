@@ -125,7 +125,12 @@ export function AnimatedCounter({
   const reduce = useReducedMotion();
   const ref = useRef<HTMLSpanElement | null>(null);
   const [display, setDisplay] = useState<number>(reduce ? value : 0);
+  const displayRef = useRef<number>(reduce ? value : 0);
   const hasAnimated = useRef(false);
+
+  useEffect(() => {
+    displayRef.current = display;
+  }, [display]);
 
   useEffect(() => {
     if (reduce) {
@@ -142,7 +147,7 @@ export function AnimatedCounter({
     let rafId = 0;
     const run = () => {
       const start = performance.now();
-      const from = hasAnimated.current ? display : 0;
+      const from = hasAnimated.current ? displayRef.current : 0;
       hasAnimated.current = true;
       const tick = (now: number) => {
         const progress = Math.min(1, (now - start) / durationMs);

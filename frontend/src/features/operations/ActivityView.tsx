@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../../api";
-import { Button, InlineError, PageHeader, Skeleton } from "../../components";
+import { Button, InlineError, PageHeader } from "../../components";
 import type { ActivityEvent } from "./types";
-import { ConsoleIcon } from "./ConsoleIcon";
+import { ConsoleIcon, ConsoleSkeleton } from "./ConsoleIcon";
 import { formatIso } from "./format";
 
 export function ActivityView({ token, liveRevision }: { token: string; liveRevision: number }) {
@@ -105,19 +105,5 @@ export function ActivityView({ token, liveRevision }: { token: string; liveRevis
         </Button>
       )}
     </>
-  );
-}
-
-function ConsoleSkeleton() {
-  return (
-    <div style={{ display: "grid", gap: "1rem" }}>
-      <Skeleton className="skeleton-heading" />
-      <div className="console-grid-4">
-        <Skeleton className="skeleton-block" />
-        <Skeleton className="skeleton-block" />
-        <Skeleton className="skeleton-block" />
-        <Skeleton className="skeleton-block" />
-      </div>
-    </div>
   );
 }

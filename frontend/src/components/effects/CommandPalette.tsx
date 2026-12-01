@@ -84,11 +84,11 @@ export function CommandPalette() {
   }, [open, play]);
 
   useEffect(() => {
-    if (open) {
-      setQuery("");
-      setActiveIndex(0);
-      window.setTimeout(() => inputRef.current?.focus(), 20);
-    }
+    if (!open) return;
+    setQuery("");
+    setActiveIndex(0);
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 20);
+    return () => window.clearTimeout(timer);
   }, [open]);
 
   const navigate = (path: string) => {

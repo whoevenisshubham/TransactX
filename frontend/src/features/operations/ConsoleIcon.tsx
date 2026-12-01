@@ -1,4 +1,5 @@
 import React from "react";
+import { Skeleton } from "../../components";
 import type { ConsoleIconName } from "./types";
 
 export function ConsoleIcon({
@@ -71,5 +72,19 @@ export function ConsoleIcon({
     >
       {paths[name]}
     </svg>
+  );
+}
+
+export function ConsoleSkeleton() {
+  return (
+    <div style={{ display: "grid", gap: "1rem" }}>
+      <Skeleton className="skeleton-heading" />
+      <div className="console-grid-4">
+        <Skeleton className="skeleton-block" />
+        <Skeleton className="skeleton-block" />
+        <Skeleton className="skeleton-block" />
+        <Skeleton className="skeleton-block" />
+      </div>
+    </div>
   );
 }

@@ -2,7 +2,7 @@ import React, { useRef, useState } from "react";
 import { Menu, PanelLeftClose, PanelLeftOpen, LogOut, X } from "lucide-react";
 import { Avatar, BrandMark, Button } from "../../components";
 import { ThemeToggle } from "../theme/ThemeToggle";
-import { SoundToggle, useAudioEngine } from "../effects";
+import { SoundToggle } from "../effects";
 
 export interface WorkspaceNavItem {
   id: string;

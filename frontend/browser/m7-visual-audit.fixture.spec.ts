@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
-import { installFixtureApi, paymentId, investigationId, fulfillFixture, fixture, worklistFixture } from "./support/opsFixtures";
-import { adminFixtures, participant, operationId, start, end } from "./support/adminFixtures";
+import { installFixtureApi, paymentId } from "./support/opsFixtures";
+import { adminFixtures } from "./support/adminFixtures";
 
 const widths = [1440, 1024, 768, 390, 320];
 

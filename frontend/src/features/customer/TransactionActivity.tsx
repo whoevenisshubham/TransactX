@@ -2,7 +2,6 @@ import { useState } from "react";
 import { motion } from "motion/react";
 import { Button, EmptyState, Icon, PageHeader, PaymentRow } from "../../components";
 import { useAudioEngine } from "../../components/effects";
-import type { Payment } from "../../types";
 import type { TransactionActivityProps } from "./types";
 
 export function TransactionActivity({ payments, onNavigate }: TransactionActivityProps) {
