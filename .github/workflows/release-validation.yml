@@ -94,9 +94,15 @@ jobs:
       - name: Offline replay
         working-directory: frontend
         run: npm run test:offline-replay
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
       - name: Typecheck
         working-directory: frontend
         run: npm run typecheck
+      - name: Format check
+        working-directory: frontend
+        run: npm run format:check
       - name: Build
         working-directory: frontend
         run: npm run build

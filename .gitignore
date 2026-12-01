@@ -22,7 +22,15 @@ frontend/playwright-report/
 bin/
 logs/
 backups/
-artifacts/
+artifacts/*
+!artifacts/experiments/
+!artifacts/experiments/**
+!artifacts/rc1-8e1efb0/
+!artifacts/rc1-8e1efb0/**
+!artifacts/v2/
+!artifacts/v2/crash_matrix/
+!artifacts/v2/crash_matrix/run-1791811599-windows/
+!artifacts/v2/crash_matrix/run-1791811599-windows/**
 .agents/
 skills-lock.json
 TransactX_Migration_Handoff_2026-11-18/
