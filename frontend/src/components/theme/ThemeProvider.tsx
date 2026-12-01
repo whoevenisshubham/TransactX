@@ -68,7 +68,7 @@ export function ThemeProvider({
 }) {
   const [theme, setThemeState] = useState<Theme>(() => readStoredTheme(storageKey, defaultTheme));
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() =>
-    resolveActiveTheme(readStoredTheme(storageKey, defaultTheme))
+    resolveActiveTheme(readStoredTheme(storageKey, defaultTheme)),
   );
 
   useEffect(() => {
@@ -92,7 +92,11 @@ export function ThemeProvider({
 
     syncAndApply();
 
-    if (theme === "system" && typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    if (
+      theme === "system" &&
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function"
+    ) {
       const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
       mediaQuery.addEventListener("change", syncAndApply);
       return () => mediaQuery.removeEventListener("change", syncAndApply);

@@ -23,14 +23,14 @@ export function WorklistPage({
   onNavigate: (path: string) => void;
 }) {
   const [locationState, setLocationState] = useState(() =>
-    parseWorklistFilters(window.location.search)
+    parseWorklistFilters(window.location.search),
   );
   const [draft, setDraft] = useState<WorklistFilters>(locationState.filters);
   const filters = locationState.filters;
   const key = worklistSearch(filters);
   const load = useCallback(
     (signal: AbortSignal) => liveOpsClient.worklist(filters, token, signal),
-    [key, token]
+    [key, token],
   );
   const resource = useResource(key, load);
 
@@ -84,7 +84,10 @@ export function WorklistPage({
         role="group"
         aria-label="Worklist views"
       >
-        <Button variant={filters.state ? "secondary" : "primary"} onClick={() => navigateFilters({})}>
+        <Button
+          variant={filters.state ? "secondary" : "primary"}
+          onClick={() => navigateFilters({})}
+        >
           Needs attention
         </Button>
         <Button
@@ -216,9 +219,7 @@ export function WorklistPage({
       )}
       {error && <InlineError message={error} />}
       {resource.loading && !page && <p role="status">Loading worklist…</p>}
-      {!resource.loading && !page && !error && (
-        <p role="status">No worklist data is available.</p>
-      )}
+      {!resource.loading && !page && !error && <p role="status">No worklist data is available.</p>}
 
       {page && (
         <>
@@ -229,7 +230,10 @@ export function WorklistPage({
 
           <div className="worklist-page-summary flex flex-wrap items-center gap-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 text-xs text-[var(--text-secondary)] shadow-[var(--shadow-subtle)]">
             <span className="inline-flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-[var(--action-accent-bg)]" aria-hidden="true" />
+              <span
+                className="h-2 w-2 rounded-full bg-[var(--action-accent-bg)]"
+                aria-hidden="true"
+              />
               <strong className="font-mono tabular-nums text-[var(--text-primary)]">
                 {page.items.length}
               </strong>{" "}

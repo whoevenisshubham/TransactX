@@ -4,7 +4,13 @@ import { Button, InlineError, PageHeader } from "../../components";
 import { DotSentinel } from "../../components/effects";
 import type { ReconciliationDiscrepancy, ReconciliationRun } from "./types";
 
-export function ReconciliationView({ token, liveRevision }: { token: string; liveRevision: number }) {
+export function ReconciliationView({
+  token,
+  liveRevision,
+}: {
+  token: string;
+  liveRevision: number;
+}) {
   const [runs, setRuns] = useState<ReconciliationRun[]>([]);
   const [selected, setSelected] = useState<ReconciliationRun | null>(null);
   const [discrepancies, setDiscrepancies] = useState<ReconciliationDiscrepancy[]>([]);
@@ -41,7 +47,9 @@ export function ReconciliationView({ token, liveRevision }: { token: string; liv
       const page = await api.opsReconciliationDiscrepancies(runId, token, limit, pageOffset);
       if (current === discrepancyGeneration.current) {
         setDiscrepancies(page.items ?? []);
-        setTotalDiscrepancies(typeof page.total === "number" ? page.total : (page.items ? page.items.length : 0));
+        setTotalDiscrepancies(
+          typeof page.total === "number" ? page.total : page.items ? page.items.length : 0,
+        );
         setNextOffset(page.nextOffset ?? null);
         setError("");
       }
@@ -65,7 +73,10 @@ export function ReconciliationView({ token, liveRevision }: { token: string; liv
     setBusy(true);
     setError("");
     try {
-      const run = await api.opsReconciliationCreateRun({ participantId, scopeFrom, scopeTo }, token);
+      const run = await api.opsReconciliationCreateRun(
+        { participantId, scopeFrom, scopeTo },
+        token,
+      );
       await refresh();
       await choose(run);
     } catch (err) {
@@ -123,10 +134,17 @@ export function ReconciliationView({ token, liveRevision }: { token: string; liv
 
       <div className="console-card">
         <h3>Recorded runs</h3>
-        <Button variant="secondary" onClick={refresh}>Refresh</Button>
+        <Button variant="secondary" onClick={refresh}>
+          Refresh
+        </Button>
         {runs.length === 0 && <p>No reconciliation runs recorded.</p>}
         {runs.length > 0 && (
-          <div className="console-table-wrap" tabIndex={0} role="region" aria-label="Operational evidence table">
+          <div
+            className="console-table-wrap"
+            tabIndex={0}
+            role="region"
+            aria-label="Operational evidence table"
+          >
             <table className="console-table">
               <thead>
                 <tr>
@@ -148,8 +166,8 @@ export function ReconciliationView({ token, liveRevision }: { token: string; liv
                           run.status === "COMPLETED" && run.discrepancyCount === 0
                             ? "console-pill-success"
                             : run.discrepancyCount > 0 || run.status === "FAILED"
-                            ? "console-pill-warning"
-                            : "console-pill-neutral"
+                              ? "console-pill-warning"
+                              : "console-pill-neutral"
                         }`}
                       >
                         {run.status}
@@ -157,7 +175,11 @@ export function ReconciliationView({ token, liveRevision }: { token: string; liv
                     </td>
                     <td className="ops-mono tabular-nums font-semibold">{run.discrepancyCount}</td>
                     <td>
-                      <button type="button" className="text-link ops-link" onClick={() => choose(run)}>
+                      <button
+                        type="button"
+                        className="text-link ops-link"
+                        onClick={() => choose(run)}
+                      >
                         View
                       </button>
                     </td>
@@ -177,14 +199,19 @@ export function ReconciliationView({ token, liveRevision }: { token: string; liv
                 selected.status === "COMPLETED" && selected.discrepancyCount === 0
                   ? "success"
                   : selected.discrepancyCount > 0 || selected.status === "FAILED"
-                  ? "warning"
-                  : "probing"
+                    ? "warning"
+                    : "probing"
               }
             />
             Run {selected.id}
           </h3>
-          <p>Scope: {selected.scopeFrom} to {selected.scopeTo}</p>
-          <p>Records: {selected.recordCount} · Status: {selected.status} · Discrepancies: {selected.discrepancyCount}</p>
+          <p>
+            Scope: {selected.scopeFrom} to {selected.scopeTo}
+          </p>
+          <p>
+            Records: {selected.recordCount} · Status: {selected.status} · Discrepancies:{" "}
+            {selected.discrepancyCount}
+          </p>
           <div className="console-spec-list">
             <div className="console-spec-item">
               <span className="console-spec-label">Canonical root (base64)</span>
@@ -241,7 +268,9 @@ export function ReconciliationView({ token, liveRevision }: { token: string; liv
                     type="button"
                     variant="secondary"
                     size="sm"
-                    onClick={() => selected && void loadDiscrepancies(selected.id, Math.max(0, offset - limit))}
+                    onClick={() =>
+                      selected && void loadDiscrepancies(selected.id, Math.max(0, offset - limit))
+                    }
                   >
                     Previous
                   </Button>
@@ -252,10 +281,16 @@ export function ReconciliationView({ token, liveRevision }: { token: string; liv
             <>
               {totalDiscrepancies !== null && (
                 <p className="ops-muted mb-2">
-                  Showing {offset + 1}–{offset + discrepancies.length} of {totalDiscrepancies} discrepancies
+                  Showing {offset + 1}–{offset + discrepancies.length} of {totalDiscrepancies}{" "}
+                  discrepancies
                 </p>
               )}
-              <div className="console-table-wrap mb-3" tabIndex={0} role="region" aria-label="Reconciliation discrepancies">
+              <div
+                className="console-table-wrap mb-3"
+                tabIndex={0}
+                role="region"
+                aria-label="Reconciliation discrepancies"
+              >
                 <table className="console-table">
                   <thead>
                     <tr>
@@ -268,7 +303,9 @@ export function ReconciliationView({ token, liveRevision }: { token: string; liv
                     {discrepancies.map((item, index) => (
                       <tr key={item.id ?? index}>
                         <td>
-                          <span className="console-pill console-pill-warning">{item.mismatchCategory}</span>
+                          <span className="console-pill console-pill-warning">
+                            {item.mismatchCategory}
+                          </span>
                         </td>
                         <td className="ops-mono tabular-nums text-xs">{item.bucketKey}</td>
                         <td className="ops-mono tabular-nums text-xs">
@@ -285,7 +322,9 @@ export function ReconciliationView({ token, liveRevision }: { token: string; liv
                   variant="secondary"
                   size="sm"
                   disabled={offset === 0}
-                  onClick={() => selected && void loadDiscrepancies(selected.id, Math.max(0, offset - limit))}
+                  onClick={() =>
+                    selected && void loadDiscrepancies(selected.id, Math.max(0, offset - limit))
+                  }
                 >
                   Previous
                 </Button>
@@ -294,7 +333,11 @@ export function ReconciliationView({ token, liveRevision }: { token: string; liv
                   variant="secondary"
                   size="sm"
                   disabled={nextOffset === null}
-                  onClick={() => selected && nextOffset !== null && void loadDiscrepancies(selected.id, nextOffset)}
+                  onClick={() =>
+                    selected &&
+                    nextOffset !== null &&
+                    void loadDiscrepancies(selected.id, nextOffset)
+                  }
                 >
                   Next
                 </Button>

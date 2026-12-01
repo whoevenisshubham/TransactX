@@ -53,31 +53,40 @@ export function Badge({
   );
 }
 
-export function StatusBadge({
-  status,
-  className = "",
-}: {
-  status: string;
-  className?: string;
-}) {
+export function StatusBadge({ status, className = "" }: { status: string; className?: string }) {
   const normalized = status.toUpperCase();
 
   let variant: BadgeVariant = "neutral";
   if (["COMPLETED", "COMMITTED", "SYNCED", "CLOSED", "HEALTHY", "RESOLVED"].includes(normalized)) {
     variant = "success";
   } else if (
-    ["PROCESSING", "VALIDATING", "ROUTING", "SYNCING", "QUEUED", "PENDING", "HALF_OPEN", "SCHEDULED"].includes(
-      normalized
-    )
+    [
+      "PROCESSING",
+      "VALIDATING",
+      "ROUTING",
+      "SYNCING",
+      "QUEUED",
+      "PENDING",
+      "HALF_OPEN",
+      "SCHEDULED",
+    ].includes(normalized)
   ) {
     variant = "info";
   } else if (
-    ["RECOVERING", "HOLD_ACTIVE", "DEFERRED", "PENDING_RECONCILIATION", "BANK_SETTLED_CENTRAL_PENDING"].includes(
-      normalized
-    )
+    [
+      "RECOVERING",
+      "HOLD_ACTIVE",
+      "DEFERRED",
+      "PENDING_RECONCILIATION",
+      "BANK_SETTLED_CENTRAL_PENDING",
+    ].includes(normalized)
   ) {
     variant = "warning";
-  } else if (["FAILED", "REVERSED", "REPLAY_FAILED", "OPEN", "NEEDS_ATTENTION", "UNHEALTHY"].includes(normalized)) {
+  } else if (
+    ["FAILED", "REVERSED", "REPLAY_FAILED", "OPEN", "NEEDS_ATTENTION", "UNHEALTHY"].includes(
+      normalized,
+    )
+  ) {
     variant = "danger";
   }
 

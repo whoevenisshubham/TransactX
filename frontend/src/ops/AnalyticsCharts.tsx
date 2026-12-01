@@ -9,37 +9,91 @@ export function analyticsSeries(items: AnalyticsWindow[]): Series[] {
   for (const item of items) {
     const duration = Date.parse(item.to) - Date.parse(item.from);
     if (!Number.isFinite(duration) || duration <= 0) continue;
-    const key = JSON.stringify([item.entityType, item.entityId, duration, item.featureSchemaVersion]);
+    const key = JSON.stringify([
+      item.entityType,
+      item.entityId,
+      duration,
+      item.featureSchemaVersion,
+    ]);
     let group = groups.get(key);
     if (!group) {
-      group = { key, duration, title: `${item.entityType.replaceAll("_", " ")} ${item.entityId} · ${duration / 60000} min · ${item.featureSchemaVersion}`, items: [] };
+      group = {
+        key,
+        duration,
+        title: `${item.entityType.replaceAll("_", " ")} ${item.entityId} · ${duration / 60000} min · ${item.featureSchemaVersion}`,
+        items: [],
+      };
       groups.set(key, group);
     }
     group.items.push(item);
   }
-  return [...groups.values()].map(group => ({ ...group, items: [...group.items].sort((left, right) => Date.parse(left.from) - Date.parse(right.from)) }));
+  return [...groups.values()].map((group) => ({
+    ...group,
+    items: [...group.items].sort((left, right) => Date.parse(left.from) - Date.parse(right.from)),
+  }));
 }
 
 export function AnalyticsCharts({ items }: { items: AnalyticsWindow[] }) {
   const groups = analyticsSeries(items);
   const [selected, setSelected] = useState("");
-  const group = groups.find(group => group.key === selected) ?? groups[0];
-  if (!group) return <p className="ops-muted">No valid observation intervals can be plotted. Raw observations remain in the table.</p>;
-  return <section className="analytics-visuals" aria-label="Window charts"><div className="analytics-series-heading"><div><p className="eyebrow">Measured windows · UTC</p><h2>See the shape of the observations.</h2></div><label>Entity and window<select aria-label="Entity and window" value={group.key} onChange={event => setSelected(event.target.value)}>{groups.map(series => <option key={series.key} value={series.key}>{series.title}</option>)}</select></label></div><p className="ops-muted analytics-scope">{group.items.length} windows for this entity, duration and feature schema. Gaps are unobserved time; missing measurements are not zero. The table below retains all groups on this page.</p><div className="analytics-chart-grid"><WindowChart group={group} metric="rates" /><WindowChart group={group} metric="latency" /></div></section>;
+  const group = groups.find((group) => group.key === selected) ?? groups[0];
+  if (!group)
+    return (
+      <p className="ops-muted">
+        No valid observation intervals can be plotted. Raw observations remain in the table.
+      </p>
+    );
+  return (
+    <section className="analytics-visuals" aria-label="Window charts">
+      <div className="analytics-series-heading">
+        <div>
+          <p className="eyebrow">Measured windows · UTC</p>
+          <h2>See the shape of the observations.</h2>
+        </div>
+        <label>
+          Entity and window
+          <select
+            aria-label="Entity and window"
+            value={group.key}
+            onChange={(event) => setSelected(event.target.value)}
+          >
+            {groups.map((series) => (
+              <option key={series.key} value={series.key}>
+                {series.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className="ops-muted analytics-scope">
+        {group.items.length} windows for this entity, duration and feature schema. Gaps are
+        unobserved time; missing measurements are not zero. The table below retains all groups on
+        this page.
+      </p>
+      <div className="analytics-chart-grid">
+        <WindowChart group={group} metric="rates" />
+        <WindowChart group={group} metric="latency" />
+      </div>
+    </section>
+  );
 }
 
 function WindowChart({ group, metric }: { group: Series; metric: "rates" | "latency" }) {
   const reduce = useReducedMotion();
   const [hoveredItem, setHoveredItem] = useState<AnalyticsWindow | null>(null);
-  const from = Math.min(...group.items.map(item => Date.parse(item.from)));
-  const to = Math.max(...group.items.map(item => Date.parse(item.to)));
+  const from = Math.min(...group.items.map((item) => Date.parse(item.from)));
+  const to = Math.max(...group.items.map((item) => Date.parse(item.to)));
   const span = to - from;
   const chartWidth = 516;
-  const scaleX = (time: number) => 48 + (time - from) / span * chartWidth;
-  const maxLatency = Math.max(1, ...group.items.map(item => item.features.p95LatencyMs ?? 0));
+  const scaleX = (time: number) => 48 + ((time - from) / span) * chartWidth;
+  const maxLatency = Math.max(1, ...group.items.map((item) => item.features.p95LatencyMs ?? 0));
   const maximum = metric === "rates" ? 1 : maxLatency;
   const title = metric === "rates" ? "Timeout and failure rate" : "P95 latency";
-  const noObservations = group.items.every(item => metric === "rates" ? item.features.timeoutRate === null && item.features.failureRate === null : item.features.p95LatencyMs === null);
+  const noObservations = group.items.every((item) =>
+    metric === "rates"
+      ? item.features.timeoutRate === null && item.features.failureRate === null
+      : item.features.p95LatencyMs === null,
+  );
 
   const latencyPath =
     metric === "latency"
@@ -63,8 +117,8 @@ function WindowChart({ group, metric }: { group: Series; metric: "rates" | "late
           {hoveredItem
             ? `${new Date(hoveredItem.from).toISOString().slice(11, 16)} UTC · ${hoveredItem.sampleCount} samples`
             : metric === "rates"
-            ? "Percent of observations"
-            : "Milliseconds per window"}
+              ? "Percent of observations"
+              : "Milliseconds per window"}
         </span>
       </figcaption>
       {noObservations ? (
@@ -111,7 +165,10 @@ function WindowChart({ group, metric }: { group: Series; metric: "rates" | "late
                 <g
                   key={item.id}
                   onMouseEnter={() => setHoveredItem(item)}
-                  style={{ opacity: hoveredItem && !isHovered ? 0.55 : 1, transition: "opacity 150ms ease" }}
+                  style={{
+                    opacity: hoveredItem && !isHovered ? 0.55 : 1,
+                    transition: "opacity 150ms ease",
+                  }}
                 >
                   <rect x={start} y={156} width={width} height={3} className="chart-window-span" />
                   {values.map((value, index) => {
@@ -127,7 +184,8 @@ function WindowChart({ group, metric }: { group: Series; metric: "rates" | "late
                         >
                           <title>
                             {new Date(item.from).toISOString()} ·{" "}
-                            {index === 1 ? "Failure" : metric === "rates" ? "Timeout" : "Latency"}: unavailable
+                            {index === 1 ? "Failure" : metric === "rates" ? "Timeout" : "Latency"}:
+                            unavailable
                           </title>
                         </line>
                       );
@@ -183,8 +241,16 @@ function WindowChart({ group, metric }: { group: Series; metric: "rates" | "late
         </div>
       )}
       <div className="chart-legend">
-        <span><i className="chart-swatch-primary" />{metric === "rates" ? "Timeout" : "Latency"}</span>
-        {metric === "rates" && <span><i className="chart-swatch-secondary" />Failure</span>}
+        <span>
+          <i className="chart-swatch-primary" />
+          {metric === "rates" ? "Timeout" : "Latency"}
+        </span>
+        {metric === "rates" && (
+          <span>
+            <i className="chart-swatch-secondary" />
+            Failure
+          </span>
+        )}
         <span>Dashed = unavailable</span>
       </div>
     </figure>

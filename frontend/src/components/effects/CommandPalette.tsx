@@ -1,5 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Command, ArrowRight, Sun, Moon, Volume2, Layers, Compass, Sparkles, X } from "lucide-react";
+import {
+  Command,
+  ArrowRight,
+  Sun,
+  Moon,
+  Volume2,
+  Layers,
+  Compass,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { useTheme } from "../theme/ThemeProvider";
 import { useAudioEngine } from "./AudioEngine";
 import { emitCelebrationBurst } from "./MotionPrimitives";
@@ -152,7 +162,12 @@ export function CommandPalette() {
         title: `Switch to ${resolvedTheme === "dark" ? "Light" : "Dark"} Appearance`,
         subtitle: "Updates data-theme across all views",
         group: "Controls",
-        icon: resolvedTheme === "dark" ? <Sun className="w-4 h-4" aria-hidden="true" /> : <Moon className="w-4 h-4" aria-hidden="true" />,
+        icon:
+          resolvedTheme === "dark" ? (
+            <Sun className="w-4 h-4" aria-hidden="true" />
+          ) : (
+            <Moon className="w-4 h-4" aria-hidden="true" />
+          ),
         action: () => {
           setTheme(resolvedTheme === "dark" ? "light" : "dark");
           play("tab");
@@ -186,7 +201,7 @@ export function CommandPalette() {
         },
       },
     ],
-    [play, resolvedTheme, setTheme, sfxEnabled, toggleSfx]
+    [play, resolvedTheme, setTheme, sfxEnabled, toggleSfx],
   );
 
   const filtered = useMemo(() => {
@@ -196,7 +211,7 @@ export function CommandPalette() {
       (item) =>
         item.title.toLowerCase().includes(q) ||
         item.subtitle.toLowerCase().includes(q) ||
-        item.group.toLowerCase().includes(q)
+        item.group.toLowerCase().includes(q),
     );
   }, [items, query]);
 

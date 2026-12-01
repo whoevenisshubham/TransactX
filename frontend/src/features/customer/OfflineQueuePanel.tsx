@@ -6,7 +6,11 @@ export function OfflineQueuePanel({ intents, onRetry }: OfflineQueuePanelProps) 
   if (intents.length === 0) return null;
 
   return (
-    <SpotlightCard as="section" accent="amber" className="offline-queue-panel rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-3 shadow-[var(--shadow-subtle)]">
+    <SpotlightCard
+      as="section"
+      accent="amber"
+      className="offline-queue-panel rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-3 shadow-[var(--shadow-subtle)]"
+    >
       <div className="section-heading">
         <div>
           <p className="eyebrow flex items-center gap-2">
@@ -15,7 +19,9 @@ export function OfflineQueuePanel({ intents, onRetry }: OfflineQueuePanelProps) 
           </p>
           <h2>Offline payment intents</h2>
         </div>
-        <span className="toolbar-note font-mono tabular-nums">{intents.length} retained on device</span>
+        <span className="toolbar-note font-mono tabular-nums">
+          {intents.length} retained on device
+        </span>
       </div>
 
       <div className="offline-intent-list">
@@ -32,10 +38,7 @@ export function OfflineQueuePanel({ intents, onRetry }: OfflineQueuePanelProps) 
                 state={intent.replay?.resolution === "PENDING" ? "PENDING" : intent.state}
               />
               {intent.state === "FAILED" && (
-                <Button
-                  variant="secondary"
-                  onClick={() => void onRetry(intent.clientRequestId)}
-                >
+                <Button variant="secondary" onClick={() => void onRetry(intent.clientRequestId)}>
                   Retry safely
                 </Button>
               )}

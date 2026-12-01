@@ -5,11 +5,7 @@ export {
   permittedConsoleView,
   CONSOLE_NAV_GROUPS,
 } from "./navigation";
-export {
-  buildChaosPayload,
-  SUPPORTED_CHAOS_TYPES,
-  type ChaosFaultType,
-} from "./chaos";
+export { buildChaosPayload, SUPPORTED_CHAOS_TYPES, type ChaosFaultType } from "./chaos";
 export { RoutingView } from "./RoutingView";
 export { ReconciliationView } from "./ReconciliationView";
 export { MerkleView } from "./MerkleView";

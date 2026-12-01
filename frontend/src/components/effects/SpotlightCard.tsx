@@ -27,7 +27,13 @@ export function SpotlightCard({
 }) {
   const reduce = useReducedMotion();
   const cardRef = useRef<HTMLElement | null>(null);
-  const [coords, setCoords] = useState<{ x: number; y: number; rx: number; ry: number; active: boolean }>({
+  const [coords, setCoords] = useState<{
+    x: number;
+    y: number;
+    rx: number;
+    ry: number;
+    active: boolean;
+  }>({
     x: 50,
     y: 50,
     rx: 0,

@@ -53,8 +53,8 @@ export function GoogleCallbackPage({
               {newToken
                 ? "Your private sign-in is ready."
                 : error
-                ? "Let’s try another way."
-                : "Verifying your sign-in…"}
+                  ? "Let’s try another way."
+                  : "Verifying your sign-in…"}
             </h1>
 
             {newToken ? (
@@ -65,7 +65,8 @@ export function GoogleCallbackPage({
                     <span>Cryptographic Keypair Initialized</span>
                   </div>
                   <p>
-                    This simulated account starts at zero. Explore a funded shared demo to try payments. Your Google email and real name are not used as your public identity.
+                    This simulated account starts at zero. Explore a funded shared demo to try
+                    payments. Your Google email and real name are not used as your public identity.
                   </p>
                 </div>
 

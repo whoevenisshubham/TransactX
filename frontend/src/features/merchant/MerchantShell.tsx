@@ -23,7 +23,7 @@ export function MerchantShell({ token, user, onLogout }: MerchantShellProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [isOnline, setIsOnline] = useState(() =>
-    typeof navigator !== "undefined" ? navigator.onLine : true
+    typeof navigator !== "undefined" ? navigator.onLine : true,
   );
   const refreshGeneration = useRef(0);
 
@@ -43,7 +43,7 @@ export function MerchantShell({ token, user, onLogout }: MerchantShellProps) {
           onLogout();
         } else {
           setError(
-            caught instanceof Error ? caught.message : "We couldn't load your merchant account."
+            caught instanceof Error ? caught.message : "We couldn't load your merchant account.",
           );
           setLoading(false);
         }
@@ -79,12 +79,14 @@ export function MerchantShell({ token, user, onLogout }: MerchantShellProps) {
   function refreshPayments() {
     if (!navigator.onLine) return;
     const currentGen = ++refreshGeneration.current;
-    api.payments(token)
+    api
+      .payments(token)
       .then((p) => {
         if (currentGen === refreshGeneration.current) setPayments(p);
       })
       .catch(() => undefined);
-    api.accounts(token)
+    api
+      .accounts(token)
       .then((acc) => {
         if (currentGen === refreshGeneration.current) setAccounts(acc);
       })
@@ -107,12 +109,12 @@ export function MerchantShell({ token, user, onLogout }: MerchantShellProps) {
     view === "m-home"
       ? "Dashboard"
       : view === "m-receive"
-      ? "Receive"
-      : view === "m-incoming"
-      ? "Incoming"
-      : view === "m-settlement"
-      ? "Settlement"
-      : "Search";
+        ? "Receive"
+        : view === "m-incoming"
+          ? "Incoming"
+          : view === "m-settlement"
+            ? "Settlement"
+            : "Search";
 
   const navGroups = [
     {
@@ -214,9 +216,7 @@ export function MerchantShell({ token, user, onLogout }: MerchantShellProps) {
         <span>Merchant / {viewTitle}</span>
         <span>
           {!isOnline ? (
-            <span style={{ color: "var(--warning-strong)" }}>
-              ● Offline (cached observations)
-            </span>
+            <span style={{ color: "var(--warning-strong)" }}>● Offline (cached observations)</span>
           ) : (
             "Simulated payment network"
           )}
@@ -241,7 +241,8 @@ export function MerchantShell({ token, user, onLogout }: MerchantShellProps) {
         >
           <span>⚠</span>
           <span>
-            Offline mode — displaying cached ledger observations. Automatic refresh paused until connection is restored.
+            Offline mode — displaying cached ledger observations. Automatic refresh paused until
+            connection is restored.
           </span>
         </div>
       )}

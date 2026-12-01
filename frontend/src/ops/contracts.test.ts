@@ -1,7 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { decodeEvidence, decodeInvestigation, decodeTrace, decodeWorklist, ContractError } from "./contracts";
+import {
+  decodeEvidence,
+  decodeInvestigation,
+  decodeTrace,
+  decodeWorklist,
+  ContractError,
+} from "./contracts";
 import { createFixtureOpsClient } from "./fixtures";
 import { formatPaiseDecimal } from "../design/OpsPrimitives";
 

@@ -165,7 +165,7 @@ export function AnimatedCounter({
           run();
         }
       },
-      { threshold: 0.2 }
+      { threshold: 0.2 },
     );
     observer.observe(node);
 
@@ -241,10 +241,7 @@ export function ScrambleText({
   }, [text]);
 
   return (
-    <span
-      className={className}
-      onMouseEnter={scrambleOnHover ? trigger : undefined}
-    >
+    <span className={className} onMouseEnter={scrambleOnHover ? trigger : undefined}>
       {rendered}
     </span>
   );
@@ -311,13 +308,7 @@ const SENTINEL_PATTERNS: Record<SentinelState, number[][]> = {
   ],
 };
 
-export function DotSentinel({
-  state = "idle",
-  label,
-}: {
-  state?: SentinelState;
-  label?: string;
-}) {
+export function DotSentinel({ state = "idle", label }: { state?: SentinelState; label?: string }) {
   const reduce = useReducedMotion();
   const [tick, setTick] = useState(0);
 
@@ -332,10 +323,10 @@ export function DotSentinel({
     state === "success"
       ? "var(--status-success-fg)"
       : state === "warning"
-      ? "var(--status-warning-fg)"
-      : state === "error"
-      ? "var(--status-danger-fg)"
-      : "var(--action-accent-bg)";
+        ? "var(--status-warning-fg)"
+        : state === "error"
+          ? "var(--status-danger-fg)"
+          : "var(--action-accent-bg)";
 
   return (
     <span
@@ -357,7 +348,7 @@ export function DotSentinel({
               }}
             />
           );
-        })
+        }),
       )}
     </span>
   );
@@ -369,7 +360,7 @@ export function emitCelebrationBurst(origin?: { x?: number; y?: number }) {
   window.dispatchEvent(
     new CustomEvent("transactx:celebrate", {
       detail: origin ?? {},
-    })
+    }),
   );
 }
 
@@ -451,11 +442,7 @@ export function CelebrationOverlay() {
   }, []);
 
   return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      className="fixed inset-0 z-50 pointer-events-none"
-    />
+    <canvas ref={canvasRef} aria-hidden="true" className="fixed inset-0 z-50 pointer-events-none" />
   );
 }
 

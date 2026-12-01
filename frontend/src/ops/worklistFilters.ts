@@ -1,25 +1,49 @@
 import type { WorklistFilters } from "./contracts";
 
 export const paymentStates = [
-  "CREATED", "VALIDATING", "ROUTING", "PROCESSING", "PENDING_RECONCILIATION",
-  "BANK_SETTLED_CENTRAL_PENDING", "COMMITTED", "COMPLETED", "FAILED", "REVERSED", "REPLAY_FAILED",
+  "CREATED",
+  "VALIDATING",
+  "ROUTING",
+  "PROCESSING",
+  "PENDING_RECONCILIATION",
+  "BANK_SETTLED_CENTRAL_PENDING",
+  "COMMITTED",
+  "COMPLETED",
+  "FAILED",
+  "REVERSED",
+  "REPLAY_FAILED",
 ] as const;
-export const recoveryStatuses = ["none", "scheduled", "running", "deferred", "needs_attention", "resolved"] as const;
+export const recoveryStatuses = [
+  "none",
+  "scheduled",
+  "running",
+  "deferred",
+  "needs_attention",
+  "resolved",
+] as const;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export function parseWorklistFilters(search: string): { filters: WorklistFilters; warning: string | null } {
+export function parseWorklistFilters(search: string): {
+  filters: WorklistFilters;
+  warning: string | null;
+} {
   const params = new URLSearchParams(search);
   const filters: WorklistFilters = {};
   let warning: string | null = null;
   const state = params.get("state");
   if (state) {
     const states = state.split(",");
-    if (states.length <= 4 && states.every((item) => paymentStates.includes(item as typeof paymentStates[number]))) filters.state = state;
+    if (
+      states.length <= 4 &&
+      states.every((item) => paymentStates.includes(item as (typeof paymentStates)[number]))
+    )
+      filters.state = state;
     else warning = "An invalid payment state filter was removed.";
   }
   const recoveryStatus = params.get("recoveryStatus");
   if (recoveryStatus) {
-    if (recoveryStatuses.includes(recoveryStatus as typeof recoveryStatuses[number])) filters.recoveryStatus = recoveryStatus as WorklistFilters["recoveryStatus"];
+    if (recoveryStatuses.includes(recoveryStatus as (typeof recoveryStatuses)[number]))
+      filters.recoveryStatus = recoveryStatus as WorklistFilters["recoveryStatus"];
     else warning = "An invalid recovery filter was removed.";
   }
   const bankCode = params.get("bankCode");
@@ -38,7 +62,11 @@ export function parseWorklistFilters(search: string): { filters: WorklistFilters
     if (!Number.isNaN(Date.parse(value)) && value.length <= 40) filters[name] = value;
     else warning = "An invalid time filter was removed.";
   }
-  if (filters.createdFrom && filters.createdTo && Date.parse(filters.createdFrom) > Date.parse(filters.createdTo)) {
+  if (
+    filters.createdFrom &&
+    filters.createdTo &&
+    Date.parse(filters.createdFrom) > Date.parse(filters.createdTo)
+  ) {
     delete filters.createdTo;
     warning = "The end time was earlier than the start time and was removed.";
   }
@@ -55,7 +83,8 @@ export function parseWorklistFilters(search: string): { filters: WorklistFilters
 
 export function worklistSearch(filters: WorklistFilters): string {
   const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== "") params.set(key, String(value));
+  for (const [key, value] of Object.entries(filters))
+    if (value !== undefined && value !== "") params.set(key, String(value));
   return params.size ? `?${params}` : "";
 }
 

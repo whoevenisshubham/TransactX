@@ -50,12 +50,7 @@ export function PaymentScene() {
 
         {/* Animated Bank Corridor Path */}
         <div className="relative overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-raised)]/70 p-3.5">
-          <svg
-            key={pulseCount}
-            viewBox="0 0 420 56"
-            className="w-full h-14"
-            aria-hidden="true"
-          >
+          <svg key={pulseCount} viewBox="0 0 420 56" className="w-full h-14" aria-hidden="true">
             <line
               x1="54"
               y1="26"
@@ -65,7 +60,13 @@ export function PaymentScene() {
               strokeWidth="1.5"
               strokeDasharray="4 4"
             >
-              <animate attributeName="stroke-dashoffset" from="16" to="0" dur="1.2s" repeatCount="indefinite" />
+              <animate
+                attributeName="stroke-dashoffset"
+                from="16"
+                to="0"
+                dur="1.2s"
+                repeatCount="indefinite"
+              />
             </line>
             <line
               x1="225"
@@ -76,31 +77,103 @@ export function PaymentScene() {
               strokeWidth="1.5"
               strokeDasharray="4 4"
             >
-              <animate attributeName="stroke-dashoffset" from="16" to="0" dur="1.2s" repeatCount="indefinite" />
+              <animate
+                attributeName="stroke-dashoffset"
+                from="16"
+                to="0"
+                dur="1.2s"
+                repeatCount="indefinite"
+              />
             </line>
 
-            <circle cx="42" cy="26" r="14" fill="var(--bg-surface)" stroke="var(--blueprint-cobalt,#2563eb)" strokeWidth="1.6" />
-            <text x="42" y="30" textAnchor="middle" className="font-mono" fontSize="11" fontWeight="700" fill="var(--text-primary)">
+            <circle
+              cx="42"
+              cy="26"
+              r="14"
+              fill="var(--bg-surface)"
+              stroke="var(--blueprint-cobalt,#2563eb)"
+              strokeWidth="1.6"
+            />
+            <text
+              x="42"
+              y="30"
+              textAnchor="middle"
+              className="font-mono"
+              fontSize="11"
+              fontWeight="700"
+              fill="var(--text-primary)"
+            >
               A
             </text>
 
-            <circle cx="210" cy="26" r="15" fill="var(--bg-surface)" stroke="var(--blueprint-violet,#8b5cf6)" strokeWidth="1.6" />
-            <text x="210" y="30" textAnchor="middle" className="font-mono" fontSize="10" fontWeight="700" fill="var(--text-primary)">
+            <circle
+              cx="210"
+              cy="26"
+              r="15"
+              fill="var(--bg-surface)"
+              stroke="var(--blueprint-violet,#8b5cf6)"
+              strokeWidth="1.6"
+            />
+            <text
+              x="210"
+              y="30"
+              textAnchor="middle"
+              className="font-mono"
+              fontSize="10"
+              fontWeight="700"
+              fill="var(--text-primary)"
+            >
               TX
             </text>
 
-            <circle cx="378" cy="26" r="14" fill="var(--bg-surface)" stroke="var(--blueprint-emerald,#10b981)" strokeWidth="1.6" />
-            <text x="378" y="30" textAnchor="middle" className="font-mono" fontSize="11" fontWeight="700" fill="var(--text-primary)">
+            <circle
+              cx="378"
+              cy="26"
+              r="14"
+              fill="var(--bg-surface)"
+              stroke="var(--blueprint-emerald,#10b981)"
+              strokeWidth="1.6"
+            />
+            <text
+              x="378"
+              y="30"
+              textAnchor="middle"
+              className="font-mono"
+              fontSize="11"
+              fontWeight="700"
+              fill="var(--text-primary)"
+            >
               B
             </text>
 
-            <text x="42" y="51" textAnchor="middle" className="font-mono" fontSize="8.5" fill="var(--text-tertiary)">
+            <text
+              x="42"
+              y="51"
+              textAnchor="middle"
+              className="font-mono"
+              fontSize="8.5"
+              fill="var(--text-tertiary)"
+            >
               Bank A · Hold
             </text>
-            <text x="210" y="51" textAnchor="middle" className="font-mono" fontSize="8.5" fill="var(--text-tertiary)">
+            <text
+              x="210"
+              y="51"
+              textAnchor="middle"
+              className="font-mono"
+              fontSize="8.5"
+              fill="var(--text-tertiary)"
+            >
               Recorded Outcome
             </text>
-            <text x="378" y="51" textAnchor="middle" className="font-mono" fontSize="8.5" fill="var(--text-tertiary)">
+            <text
+              x="378"
+              y="51"
+              textAnchor="middle"
+              className="font-mono"
+              fontSize="8.5"
+              fill="var(--text-tertiary)"
+            >
               Bank B · Credit
             </text>
           </svg>
@@ -165,11 +238,17 @@ export function PaymentScene() {
 
             <div className="space-y-2">
               <div className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-mono font-medium text-[var(--text-primary)]">
-                <ArrowUpRight className="w-3.5 h-3.5 text-[var(--action-accent-bg)]" aria-hidden="true" />
+                <ArrowUpRight
+                  className="w-3.5 h-3.5 text-[var(--action-accent-bg)]"
+                  aria-hidden="true"
+                />
                 <span>Collected payment evidence</span>
               </div>
               <p className="text-[10px] font-mono text-[var(--text-tertiary)] m-0 flex items-center gap-1.5">
-                <Activity className="w-3 h-3 text-[var(--blueprint-violet,#8b5cf6)]" aria-hidden="true" />
+                <Activity
+                  className="w-3 h-3 text-[var(--blueprint-violet,#8b5cf6)]"
+                  aria-hidden="true"
+                />
                 <span>Illustrative report · no provider request</span>
               </p>
             </div>

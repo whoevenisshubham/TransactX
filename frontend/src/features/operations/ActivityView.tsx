@@ -14,9 +14,10 @@ export function ActivityView({ token, liveRevision }: { token: string; liveRevis
   function loadEvents(offset = 0, append = false) {
     setLoading(true);
     setError("");
-    api.opsActivity(token, 50, offset)
+    api
+      .opsActivity(token, 50, offset)
       .then((page) => {
-        setEvents((current) => (append ? [...current, ...(page.items ?? [])] : page.items ?? []));
+        setEvents((current) => (append ? [...current, ...(page.items ?? [])] : (page.items ?? [])));
         setNextOffset(page.nextOffset);
       })
       .catch((err) => {
@@ -54,7 +55,12 @@ export function ActivityView({ token, liveRevision }: { token: string; liveRevis
         </div>
       ) : (
         <section className="section-block">
-          <div className="console-table-wrap" tabIndex={0} role="region" aria-label="Operational evidence table">
+          <div
+            className="console-table-wrap"
+            tabIndex={0}
+            role="region"
+            aria-label="Operational evidence table"
+          >
             <table className="console-table">
               <thead>
                 <tr>
@@ -69,13 +75,17 @@ export function ActivityView({ token, liveRevision }: { token: string; liveRevis
               <tbody>
                 {events.map((ev) => (
                   <tr key={ev.id}>
-                    <td className="ops-mono tabular-nums text-xs whitespace-nowrap">{formatIso(ev.occurredAt)}</td>
+                    <td className="ops-mono tabular-nums text-xs whitespace-nowrap">
+                      {formatIso(ev.occurredAt)}
+                    </td>
                     <td>
                       <span className="console-pill console-pill-neutral">{ev.category}</span>
                     </td>
                     <td>
                       <span className="font-medium text-[var(--text-primary)]">{ev.title}</span>
-                      <div className="ops-mono text-[11px] text-[var(--text-tertiary)]">{ev.eventType}</div>
+                      <div className="ops-mono text-[11px] text-[var(--text-tertiary)]">
+                        {ev.eventType}
+                      </div>
                     </td>
                     <td className="ops-mono font-semibold">{ev.targetId || "—"}</td>
                     <td>{ev.summary}</td>
@@ -85,8 +95,8 @@ export function ActivityView({ token, liveRevision }: { token: string; liveRevis
                           ev.severity === "ERROR"
                             ? "console-pill-error"
                             : ev.severity === "WARNING"
-                            ? "console-pill-warning"
-                            : "console-pill-success"
+                              ? "console-pill-warning"
+                              : "console-pill-success"
                         }`}
                       >
                         {ev.severity}

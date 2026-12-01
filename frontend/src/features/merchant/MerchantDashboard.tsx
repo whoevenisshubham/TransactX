@@ -28,7 +28,7 @@ export function MerchantDashboard({
   const received = payments.filter((payment) => payment.direction === "RECEIVED");
   const completed = received.filter((payment) => payment.state === "COMPLETED");
   const pending = received.filter(
-    (payment) => !["COMPLETED", "FAILED", "REVERSED"].includes(payment.state)
+    (payment) => !["COMPLETED", "FAILED", "REVERSED"].includes(payment.state),
   );
   const total = completed
     .reduce((sum, payment) => sum + BigInt(payment.amountPaise), 0n)
@@ -50,23 +50,15 @@ export function MerchantDashboard({
 
       <div className="merchant-operating-layout">
         <div className="merchant-ledger-desk">
-          <section
-            className="merchant-position"
-            aria-label="Merchant account and loaded activity"
-          >
+          <section className="merchant-position" aria-label="Merchant account and loaded activity">
             <div>
               <p className="section-kicker">Account position</p>
-              {account ? (
-                <Amount paise={account.balancePaise} prominent />
-              ) : (
-                <p>Unavailable</p>
-              )}
+              {account ? <Amount paise={account.balancePaise} prominent /> : <p>Unavailable</p>}
               <span>
-                {account?.bankName ?? "Bank identity unavailable"} · {account?.status ?? "Unavailable"}
+                {account?.bankName ?? "Bank identity unavailable"} ·{" "}
+                {account?.status ?? "Unavailable"}
               </span>
-              <small>
-                {account?.accountNumber ?? "Account unavailable"} · Simulated INR
-              </small>
+              <small>{account?.accountNumber ?? "Account unavailable"} · Simulated INR</small>
             </div>
             <span className="inline-flex items-center gap-1.5 self-start rounded-full border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-2.5 py-1 text-[11px] font-mono font-semibold text-[var(--status-success-fg)] shrink-0">
               Receiving
@@ -78,13 +70,15 @@ export function MerchantDashboard({
               <span>Completed receipts</span>
               <strong className="font-mono tabular-nums">{formatPaiseDecimal(total)}</strong>
               <small>
-                {completed.length} completed{" "}
-                {completed.length === 1 ? "payment" : "payments"} in this page
+                {completed.length} completed {completed.length === 1 ? "payment" : "payments"} in
+                this page
               </small>
             </div>
             <div>
               <span>Awaiting confirmation</span>
-              <strong className="font-mono tabular-nums">{pending.length.toString().padStart(2, "0")}</strong>
+              <strong className="font-mono tabular-nums">
+                {pending.length.toString().padStart(2, "0")}
+              </strong>
               <button
                 type="button"
                 className="text-link"
@@ -106,7 +100,8 @@ export function MerchantDashboard({
               </button>
             </div>
             <p className="merchant-scope">
-              Based on the latest {payments.length} loaded account records. Showing up to 5 incoming payments.
+              Based on the latest {payments.length} loaded account records. Showing up to 5 incoming
+              payments.
             </p>
             {received.length === 0 ? (
               <EmptyState
@@ -116,9 +111,7 @@ export function MerchantDashboard({
             ) : (
               received
                 .slice(0, 5)
-                .map((payment) => (
-                  <MerchantPaymentRow key={payment.id} payment={payment} />
-                ))
+                .map((payment) => <MerchantPaymentRow key={payment.id} payment={payment} />)
             )}
             <button
               type="button"
@@ -168,7 +161,10 @@ function DashboardReceiveStation({
   }, [user.paymentIdentifier]);
 
   return (
-    <aside className="merchant-receive-station relative overflow-hidden" aria-label="Receive station">
+    <aside
+      className="merchant-receive-station relative overflow-hidden"
+      aria-label="Receive station"
+    >
       <div className="receive-station-top">
         <BrandMark />
         <span className="inline-flex items-center gap-2">
@@ -177,19 +173,34 @@ function DashboardReceiveStation({
         </span>
       </div>
       <h2>
-        Open for <br />receiving.
+        Open for <br />
+        receiving.
       </h2>
       <p>
-        One identity to share.<br />Every receipt in its place.
+        One identity to share.
+        <br />
+        Every receipt in its place.
       </p>
 
       {active ? (
         <>
           <div className="relative mx-auto w-fit p-1 rounded-2xl border border-[var(--border-hairline)] shadow-[var(--shadow-raised)] bg-white">
-            <span aria-hidden="true" className="pointer-events-none absolute -top-1 -left-1 h-3 w-3 border-t-2 border-l-2 border-[var(--blueprint-cobalt,#2563eb)] rounded-tl" />
-            <span aria-hidden="true" className="pointer-events-none absolute -top-1 -right-1 h-3 w-3 border-t-2 border-r-2 border-[var(--blueprint-cobalt,#2563eb)] rounded-tr" />
-            <span aria-hidden="true" className="pointer-events-none absolute -bottom-1 -left-1 h-3 w-3 border-b-2 border-l-2 border-[var(--blueprint-cobalt,#2563eb)] rounded-bl" />
-            <span aria-hidden="true" className="pointer-events-none absolute -bottom-1 -right-1 h-3 w-3 border-b-2 border-r-2 border-[var(--blueprint-cobalt,#2563eb)] rounded-br" />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-1 -left-1 h-3 w-3 border-t-2 border-l-2 border-[var(--blueprint-cobalt,#2563eb)] rounded-tl"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-1 -right-1 h-3 w-3 border-t-2 border-r-2 border-[var(--blueprint-cobalt,#2563eb)] rounded-tr"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-1 -left-1 h-3 w-3 border-b-2 border-l-2 border-[var(--blueprint-cobalt,#2563eb)] rounded-bl"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-1 -right-1 h-3 w-3 border-b-2 border-r-2 border-[var(--blueprint-cobalt,#2563eb)] rounded-br"
+            />
             <div
               className="merchant-qr-frame station-qr bg-white text-[#0f172a] p-3 rounded-xl !m-0"
               role="img"
@@ -224,13 +235,11 @@ function DashboardReceiveStation({
 
       {error && <p role="status">{error}</p>}
       <small>
-        TransactX identifier only.<br />Not a UPI or bank-app QR.
+        TransactX identifier only.
+        <br />
+        Not a UPI or bank-app QR.
       </small>
-      <button
-        type="button"
-        className="text-link"
-        onClick={() => onNavigate("m-receive")}
-      >
+      <button type="button" className="text-link" onClick={() => onNavigate("m-receive")}>
         Open receive details <Icon name="arrow" />
       </button>
     </aside>

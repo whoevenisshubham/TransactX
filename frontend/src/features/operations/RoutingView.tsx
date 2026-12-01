@@ -25,7 +25,8 @@ export function RoutingView({ token, liveRevision }: { token: string; liveRevisi
 
   function loadDistribution() {
     const generation = ++distributionGeneration.current;
-    api.opsRoutingDistribution(token)
+    api
+      .opsRoutingDistribution(token)
       .then((data) => {
         if (generation === distributionGeneration.current) {
           setDistribution(data.items);
@@ -34,7 +35,9 @@ export function RoutingView({ token, liveRevision }: { token: string; liveRevisi
       })
       .catch((err) => {
         if (generation === distributionGeneration.current) {
-          setDistributionError(err instanceof Error ? err.message : "Could not load route selections.");
+          setDistributionError(
+            err instanceof Error ? err.message : "Could not load route selections.",
+          );
         }
       });
   }
@@ -43,7 +46,8 @@ export function RoutingView({ token, liveRevision }: { token: string; liveRevisi
     const generation = ++circuitGeneration.current;
     setLoading(true);
     setError("");
-    api.opsCircuits(token)
+    api
+      .opsCircuits(token)
       .then((map) => {
         if (generation === circuitGeneration.current) {
           setCircuits(map);
@@ -69,13 +73,16 @@ export function RoutingView({ token, liveRevision }: { token: string; liveRevisi
     eventTarget.current = target;
     setEventsLoading(true);
     setEventsError("");
-    api.opsCircuitEvents(target, token)
+    api
+      .opsCircuitEvents(target, token)
       .then((values) => {
         if (generation === eventGeneration.current) setEvents(values);
       })
       .catch((failure) => {
         if (generation === eventGeneration.current) {
-          setEventsError(failure instanceof Error ? failure.message : "Circuit history unavailable.");
+          setEventsError(
+            failure instanceof Error ? failure.message : "Circuit history unavailable.",
+          );
         }
       })
       .finally(() => {
@@ -117,15 +124,23 @@ export function RoutingView({ token, liveRevision }: { token: string; liveRevisi
       <div className="console-card space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="!m-0">Executed route selections · last 24 hours</h3>
-          <Button variant="secondary" onClick={loadDistribution}>Refresh distribution</Button>
+          <Button variant="secondary" onClick={loadDistribution}>
+            Refresh distribution
+          </Button>
         </div>
         {distributionError && <InlineError message={distributionError} />}
-        {!distributionError && distribution.length === 0 && <p className="ops-muted">No route decisions recorded in this window.</p>}
+        {!distributionError && distribution.length === 0 && (
+          <p className="ops-muted">No route decisions recorded in this window.</p>
+        )}
         {distribution.map((item) => {
-          const pct = Math.round((item.payments / Math.max(1, ...distribution.map((x) => x.payments))) * 100);
+          const pct = Math.round(
+            (item.payments / Math.max(1, ...distribution.map((x) => x.payments))) * 100,
+          );
           return (
             <div className="console-spec-item" key={item.targetId}>
-              <span className="ops-mono font-semibold text-[var(--text-primary)]">{item.targetId}</span>
+              <span className="ops-mono font-semibold text-[var(--text-primary)]">
+                {item.targetId}
+              </span>
               <span className="flex items-center gap-3 min-w-[220px] flex-1 max-w-md justify-end">
                 <span className="flex-1 h-2.5 rounded-full bg-[var(--bg-surface-raised)] border border-[var(--border-hairline)] overflow-hidden">
                   <span
@@ -149,7 +164,9 @@ export function RoutingView({ token, liveRevision }: { token: string; liveRevisi
       ) : targetKeys.length === 0 ? (
         <div className="console-card">
           <span className="console-card-kicker">Circuit Breakers</span>
-          <p className="console-meta-text">No execution targets are registered with the circuit breaker.</p>
+          <p className="console-meta-text">
+            No execution targets are registered with the circuit breaker.
+          </p>
         </div>
       ) : (
         <>
@@ -183,8 +200,8 @@ export function RoutingView({ token, liveRevision }: { token: string; liveRevisi
                         targetState === "CLOSED"
                           ? "success"
                           : targetState === "OPEN"
-                          ? "error"
-                          : "warning"
+                            ? "error"
+                            : "warning"
                       }
                     />
                     Target: {k}
@@ -242,71 +259,75 @@ export function RoutingView({ token, liveRevision }: { token: string; liveRevisi
                         <div className="font-mono text-xs font-bold tracking-tight">
                           {node.title}
                         </div>
-                        <div className="text-[10px] mt-0.5 hidden sm:block">
-                          {node.desc}
-                        </div>
+                        <div className="text-[10px] mt-0.5 hidden sm:block">{node.desc}</div>
                       </div>
                     );
                   })}
                 </div>
-                <div className="mt-3 h-1.5 w-full rounded-full bg-[var(--bg-surface-raised)] border border-[var(--border-hairline)] overflow-hidden" aria-hidden="true">
+                <div
+                  className="mt-3 h-1.5 w-full rounded-full bg-[var(--bg-surface-raised)] border border-[var(--border-hairline)] overflow-hidden"
+                  aria-hidden="true"
+                >
                   <motion.div
                     className="h-full rounded-full bg-[var(--action-accent-bg)]"
                     initial={false}
-                    animate={{ width: `${Math.max(4, Math.min(100, currentCircuit.restorationProgress * 100))}%` }}
+                    animate={{
+                      width: `${Math.max(4, Math.min(100, currentCircuit.restorationProgress * 100))}%`,
+                    }}
                     transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                   />
                 </div>
               </div>
 
               <section className="console-grid-4">
-              <div className="console-card">
-                <span className="console-card-kicker">Circuit State</span>
-                <span
-                  className={`console-pill ${
-                    currentCircuit.state === "CLOSED"
-                      ? "console-pill-success"
+                <div className="console-card">
+                  <span className="console-card-kicker">Circuit State</span>
+                  <span
+                    className={`console-pill ${
+                      currentCircuit.state === "CLOSED"
+                        ? "console-pill-success"
+                        : currentCircuit.state === "OPEN"
+                          ? "console-pill-error"
+                          : "console-pill-warning"
+                    }`}
+                    style={{ alignSelf: "flex-start", marginTop: ".25rem" }}
+                  >
+                    {currentCircuit.state}
+                  </span>
+                  <span className="console-meta-text">
+                    {currentCircuit.state === "CLOSED"
+                      ? "Normal execution · Eligible"
                       : currentCircuit.state === "OPEN"
-                      ? "console-pill-error"
-                      : "console-pill-warning"
-                  }`}
-                  style={{ alignSelf: "flex-start", marginTop: ".25rem" }}
-                >
-                  {currentCircuit.state}
-                </span>
-                <span className="console-meta-text">
-                  {currentCircuit.state === "CLOSED"
-                    ? "Normal execution · Eligible"
-                    : currentCircuit.state === "OPEN"
-                    ? "Trip threshold reached · Ineligible"
-                    : "Half-open · Limited probe eligibility"}
-                </span>
-              </div>
+                        ? "Trip threshold reached · Ineligible"
+                        : "Half-open · Limited probe eligibility"}
+                  </span>
+                </div>
 
-              <div className="console-card">
-                <span className="console-card-kicker">Consecutive Successes</span>
-                <span className="console-val-large">{currentCircuit.consecutiveSuccesses}</span>
-                <span className="console-meta-text">Required to advance state</span>
-              </div>
+                <div className="console-card">
+                  <span className="console-card-kicker">Consecutive Successes</span>
+                  <span className="console-val-large">{currentCircuit.consecutiveSuccesses}</span>
+                  <span className="console-meta-text">Required to advance state</span>
+                </div>
 
-              <div className="console-card">
-                <span className="console-card-kicker">Failure & Timeout Counts</span>
-                <span className="console-val-large">
-                  {currentCircuit.failureCount} / {currentCircuit.timeoutCount}
-                </span>
-                <span className="console-meta-text">Rolling failure window</span>
-              </div>
+                <div className="console-card">
+                  <span className="console-card-kicker">Failure & Timeout Counts</span>
+                  <span className="console-val-large">
+                    {currentCircuit.failureCount} / {currentCircuit.timeoutCount}
+                  </span>
+                  <span className="console-meta-text">Rolling failure window</span>
+                </div>
 
-              <div className="console-card">
-                <span className="console-card-kicker">Recovery Progress</span>
-                <span className="console-val-large">
-                  {(currentCircuit.restorationProgress * 100).toFixed(0)}%
-                </span>
-                <span className="console-meta-text">
-                  Step {currentCircuit.restorationStep} of {currentCircuit.maxRestorationSteps || 1}
-                </span>
-              </div>
-            </section>
+                <div className="console-card">
+                  <span className="console-card-kicker">Recovery Progress</span>
+                  <span className="console-val-large">
+                    {(currentCircuit.restorationProgress * 100).toFixed(0)}%
+                  </span>
+                  <span className="console-meta-text">
+                    Step {currentCircuit.restorationStep} of{" "}
+                    {currentCircuit.maxRestorationSteps || 1}
+                  </span>
+                </div>
+              </section>
             </>
           )}
 
@@ -316,7 +337,11 @@ export function RoutingView({ token, liveRevision }: { token: string; liveRevisi
                 <p className="eyebrow">Transition History</p>
                 <h2>Recent Circuit State Events for {selectedTarget}</h2>
               </div>
-              <button type="button" className="text-link" onClick={() => loadEvents(selectedTarget)}>
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => loadEvents(selectedTarget)}
+              >
                 Refresh log
               </button>
             </div>
@@ -332,7 +357,12 @@ export function RoutingView({ token, liveRevision }: { token: string; liveRevisi
                 </p>
               </div>
             ) : (
-              <div className="console-table-wrap" tabIndex={0} role="region" aria-label="Operational evidence table">
+              <div
+                className="console-table-wrap"
+                tabIndex={0}
+                role="region"
+                aria-label="Operational evidence table"
+              >
                 <table className="console-table">
                   <thead>
                     <tr>
@@ -349,7 +379,10 @@ export function RoutingView({ token, liveRevision }: { token: string; liveRevisi
                       <tr key={ev.id ?? i}>
                         <td className="mono">{formatIso(ev.transitionedAt)}</td>
                         <td>
-                          <span className="console-pill console-pill-neutral" style={{ marginRight: ".35rem" }}>
+                          <span
+                            className="console-pill console-pill-neutral"
+                            style={{ marginRight: ".35rem" }}
+                          >
                             {ev.previousState}
                           </span>
                           →
@@ -358,15 +391,17 @@ export function RoutingView({ token, liveRevision }: { token: string; liveRevisi
                               ev.newState === "CLOSED"
                                 ? "console-pill-success"
                                 : ev.newState === "OPEN"
-                                ? "console-pill-error"
-                                : "console-pill-warning"
+                                  ? "console-pill-error"
+                                  : "console-pill-warning"
                             }`}
                             style={{ marginLeft: ".35rem" }}
                           >
                             {ev.newState}
                           </span>
                         </td>
-                        <td className="mono" style={{ fontSize: ".72rem" }}>{ev.reason}</td>
+                        <td className="mono" style={{ fontSize: ".72rem" }}>
+                          {ev.reason}
+                        </td>
                         <td className="mono">{ev.failureCount}</td>
                         <td className="mono">{ev.timeoutCount}</td>
                         <td className="mono">{ev.restorationStep}</td>

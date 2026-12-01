@@ -46,11 +46,7 @@ export type {
   User,
 };
 
-export type ChaosFaultType =
-  | "BANK_OUTAGE"
-  | "LATENCY"
-  | "TRANSIENT_DROP"
-  | "TEMPORARY_PARTITION";
+export type ChaosFaultType = "BANK_OUTAGE" | "LATENCY" | "TRANSIENT_DROP" | "TEMPORARY_PARTITION";
 
 export const SUPPORTED_CHAOS_TYPES: readonly ChaosFaultType[] = [
   "BANK_OUTAGE",

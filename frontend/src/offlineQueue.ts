@@ -71,7 +71,9 @@ export function canTransition(from: OfflineIntentState, to: OfflineIntentState):
   return from === to || transitions[from].includes(to);
 }
 
-export function normalizePaymentPayload(payload: OfflinePaymentPayload): NormalizedOfflinePaymentPayload {
+export function normalizePaymentPayload(
+  payload: OfflinePaymentPayload,
+): NormalizedOfflinePaymentPayload {
   const normalized: NormalizedOfflinePaymentPayload = {
     recipient: payload.recipient.trim(),
     amountPaise: payload.amountPaise,
@@ -92,7 +94,10 @@ export function stablePayloadString(payload: NormalizedOfflinePaymentPayload): s
 }
 
 export async function hashPayload(payload: NormalizedOfflinePaymentPayload): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(stablePayloadString(payload)));
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(stablePayloadString(payload)),
+  );
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
@@ -110,8 +115,10 @@ function requestResult<T>(request: IDBRequest<T>): Promise<T> {
 function transactionComplete(transaction: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error ?? new Error("IndexedDB transaction failed"));
-    transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB transaction aborted"));
+    transaction.onerror = () =>
+      reject(transaction.error ?? new Error("IndexedDB transaction failed"));
+    transaction.onabort = () =>
+      reject(transaction.error ?? new Error("IndexedDB transaction aborted"));
   });
 }
 
@@ -131,10 +138,14 @@ function upgradeSchema(database: IDBDatabase, transaction: IDBTransaction): void
   }
   const store = transaction.objectStore(OFFLINE_INTENTS_STORE);
   if (!store.indexNames.contains("state")) store.createIndex("state", "state", { unique: false });
-  if (!store.indexNames.contains("updatedAt")) store.createIndex("updatedAt", "updatedAt", { unique: false });
-  if (!store.indexNames.contains("nextAttemptAt")) store.createIndex("nextAttemptAt", "retry.nextAttemptAt", { unique: false });
-  if (!store.indexNames.contains("idempotencyKey")) store.createIndex("idempotencyKey", "idempotencyKey", { unique: true });
-  if (!store.indexNames.contains("ownerUserId")) store.createIndex("ownerUserId", "ownerUserId", { unique: false });
+  if (!store.indexNames.contains("updatedAt"))
+    store.createIndex("updatedAt", "updatedAt", { unique: false });
+  if (!store.indexNames.contains("nextAttemptAt"))
+    store.createIndex("nextAttemptAt", "retry.nextAttemptAt", { unique: false });
+  if (!store.indexNames.contains("idempotencyKey"))
+    store.createIndex("idempotencyKey", "idempotencyKey", { unique: true });
+  if (!store.indexNames.contains("ownerUserId"))
+    store.createIndex("ownerUserId", "ownerUserId", { unique: false });
 }
 
 export class OfflineIntentQueue {
@@ -143,7 +154,11 @@ export class OfflineIntentQueue {
   readonly ownerUserId: string;
   private databasePromise: Promise<IDBDatabase> | null = null;
 
-  constructor(databaseName = OFFLINE_QUEUE_DATABASE, ownerUserId: string, indexedDBFactory = globalThis.indexedDB) {
+  constructor(
+    databaseName = OFFLINE_QUEUE_DATABASE,
+    ownerUserId: string,
+    indexedDBFactory = globalThis.indexedDB,
+  ) {
     if (!ownerUserId.trim()) throw new Error("Offline queue requires an authenticated owner");
     this.databaseName = databaseName;
     this.ownerUserId = ownerUserId;
@@ -192,28 +207,43 @@ export class OfflineIntentQueue {
   async get(clientRequestId: string): Promise<OfflineIntent | undefined> {
     const database = await this.open();
     const transaction = database.transaction(OFFLINE_INTENTS_STORE, "readonly");
-    const intent = await requestResult(transaction.objectStore(OFFLINE_INTENTS_STORE).get(clientRequestId));
+    const intent = await requestResult(
+      transaction.objectStore(OFFLINE_INTENTS_STORE).get(clientRequestId),
+    );
     return intent?.ownerUserId === this.ownerUserId ? intent : undefined;
   }
 
   async listByState(state: OfflineIntentState): Promise<OfflineIntent[]> {
     const database = await this.open();
     const transaction = database.transaction(OFFLINE_INTENTS_STORE, "readonly");
-    const intents = await requestResult(transaction.objectStore(OFFLINE_INTENTS_STORE).index("state").getAll(state));
+    const intents = await requestResult(
+      transaction.objectStore(OFFLINE_INTENTS_STORE).index("state").getAll(state),
+    );
     return intents.filter((intent) => intent.ownerUserId === this.ownerUserId);
   }
 
   async listEligible(now = new Date()): Promise<OfflineIntent[]> {
-    const [queued, retryable] = await Promise.all([this.listByState("QUEUED"), this.listByState("RETRYABLE")]);
+    const [queued, retryable] = await Promise.all([
+      this.listByState("QUEUED"),
+      this.listByState("RETRYABLE"),
+    ]);
     const timestamp = now.getTime();
     return [...queued, ...retryable]
-      .filter((intent) => !intent.retry.nextAttemptAt || Date.parse(intent.retry.nextAttemptAt) <= timestamp)
+      .filter(
+        (intent) =>
+          !intent.retry.nextAttemptAt || Date.parse(intent.retry.nextAttemptAt) <= timestamp,
+      )
       .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
   }
 
-  async updateState(clientRequestId: string, state: OfflineIntentState, now = new Date()): Promise<OfflineIntent> {
+  async updateState(
+    clientRequestId: string,
+    state: OfflineIntentState,
+    now = new Date(),
+  ): Promise<OfflineIntent> {
     return this.update(clientRequestId, (intent) => {
-      if (!canTransition(intent.state, state)) throw new Error(`Invalid offline intent transition: ${intent.state} -> ${state}`);
+      if (!canTransition(intent.state, state))
+        throw new Error(`Invalid offline intent transition: ${intent.state} -> ${state}`);
       intent.state = state;
       intent.updatedAt = now.toISOString();
       if (state !== "SYNCING") {
@@ -223,66 +253,117 @@ export class OfflineIntentQueue {
     });
   }
 
-  async recordRetry(clientRequestId: string, error: string, nextAttemptAt: Date, now = new Date(), metadata: ReplayMetadata = {}, leaseOwner?: string): Promise<OfflineIntent> {
-    return this.update(clientRequestId, (intent) => {
-      if (!canTransition(intent.state, "RETRYABLE")) throw new Error(`Invalid offline intent transition: ${intent.state} -> RETRYABLE`);
-      intent.state = "RETRYABLE";
-      intent.updatedAt = now.toISOString();
-      intent.replay = { ...intent.replay, ...metadata, lastResponseAt: now.toISOString() };
-      intent.retry = {
-        attemptCount: intent.retry.attemptCount + 1,
-        lastAttemptAt: now.toISOString(),
-        nextAttemptAt: nextAttemptAt.toISOString(),
-        lastError: error,
-      };
-      delete intent.leaseOwner;
-      delete intent.leaseExpiresAt;
-    }, leaseOwner);
+  async recordRetry(
+    clientRequestId: string,
+    error: string,
+    nextAttemptAt: Date,
+    now = new Date(),
+    metadata: ReplayMetadata = {},
+    leaseOwner?: string,
+  ): Promise<OfflineIntent> {
+    return this.update(
+      clientRequestId,
+      (intent) => {
+        if (!canTransition(intent.state, "RETRYABLE"))
+          throw new Error(`Invalid offline intent transition: ${intent.state} -> RETRYABLE`);
+        intent.state = "RETRYABLE";
+        intent.updatedAt = now.toISOString();
+        intent.replay = { ...intent.replay, ...metadata, lastResponseAt: now.toISOString() };
+        intent.retry = {
+          attemptCount: intent.retry.attemptCount + 1,
+          lastAttemptAt: now.toISOString(),
+          nextAttemptAt: nextAttemptAt.toISOString(),
+          lastError: error,
+        };
+        delete intent.leaseOwner;
+        delete intent.leaseExpiresAt;
+      },
+      leaseOwner,
+    );
   }
 
-  async recordPending(clientRequestId: string, metadata: ReplayMetadata, error: string | undefined, nextAttemptAt: Date, now = new Date(), leaseOwner?: string): Promise<OfflineIntent> {
-    return this.update(clientRequestId, (intent) => {
-      if (!canTransition(intent.state, "RETRYABLE")) throw new Error(`Invalid offline intent transition: ${intent.state} -> RETRYABLE`);
-      intent.state = "RETRYABLE";
-      intent.updatedAt = now.toISOString();
-      intent.replay = { ...intent.replay, ...metadata, resolution: "PENDING", lastResponseAt: now.toISOString() };
-      intent.retry = {
-        attemptCount: intent.retry.attemptCount + 1,
-        lastAttemptAt: now.toISOString(),
-        nextAttemptAt: nextAttemptAt.toISOString(),
-        ...(error ? { lastError: error } : {}),
-      };
-      delete intent.leaseOwner;
-      delete intent.leaseExpiresAt;
-    }, leaseOwner);
+  async recordPending(
+    clientRequestId: string,
+    metadata: ReplayMetadata,
+    error: string | undefined,
+    nextAttemptAt: Date,
+    now = new Date(),
+    leaseOwner?: string,
+  ): Promise<OfflineIntent> {
+    return this.update(
+      clientRequestId,
+      (intent) => {
+        if (!canTransition(intent.state, "RETRYABLE"))
+          throw new Error(`Invalid offline intent transition: ${intent.state} -> RETRYABLE`);
+        intent.state = "RETRYABLE";
+        intent.updatedAt = now.toISOString();
+        intent.replay = {
+          ...intent.replay,
+          ...metadata,
+          resolution: "PENDING",
+          lastResponseAt: now.toISOString(),
+        };
+        intent.retry = {
+          attemptCount: intent.retry.attemptCount + 1,
+          lastAttemptAt: now.toISOString(),
+          nextAttemptAt: nextAttemptAt.toISOString(),
+          ...(error ? { lastError: error } : {}),
+        };
+        delete intent.leaseOwner;
+        delete intent.leaseExpiresAt;
+      },
+      leaseOwner,
+    );
   }
 
-  async recordFailure(clientRequestId: string, error: string, metadata: ReplayMetadata = {}, now = new Date(), leaseOwner?: string): Promise<OfflineIntent> {
-    return this.update(clientRequestId, (intent) => {
-      if (!canTransition(intent.state, "FAILED")) throw new Error(`Invalid offline intent transition: ${intent.state} -> FAILED`);
-      intent.state = "FAILED";
-      intent.updatedAt = now.toISOString();
-      intent.replay = { ...intent.replay, ...metadata, lastResponseAt: now.toISOString() };
-      intent.retry = { ...intent.retry, lastAttemptAt: now.toISOString(), lastError: error };
-      delete intent.leaseOwner;
-      delete intent.leaseExpiresAt;
-    }, leaseOwner);
+  async recordFailure(
+    clientRequestId: string,
+    error: string,
+    metadata: ReplayMetadata = {},
+    now = new Date(),
+    leaseOwner?: string,
+  ): Promise<OfflineIntent> {
+    return this.update(
+      clientRequestId,
+      (intent) => {
+        if (!canTransition(intent.state, "FAILED"))
+          throw new Error(`Invalid offline intent transition: ${intent.state} -> FAILED`);
+        intent.state = "FAILED";
+        intent.updatedAt = now.toISOString();
+        intent.replay = { ...intent.replay, ...metadata, lastResponseAt: now.toISOString() };
+        intent.retry = { ...intent.retry, lastAttemptAt: now.toISOString(), lastError: error };
+        delete intent.leaseOwner;
+        delete intent.leaseExpiresAt;
+      },
+      leaseOwner,
+    );
   }
 
-  async recordSynced(clientRequestId: string, metadata: ReplayMetadata, now = new Date(), leaseOwner?: string): Promise<OfflineIntent> {
-    return this.update(clientRequestId, (intent) => {
-      if (!canTransition(intent.state, "SYNCED")) throw new Error(`Invalid offline intent transition: ${intent.state} -> SYNCED`);
-      intent.state = "SYNCED";
-      intent.updatedAt = now.toISOString();
-      intent.replay = { ...intent.replay, ...metadata, lastResponseAt: now.toISOString() };
-      delete intent.leaseOwner;
-      delete intent.leaseExpiresAt;
-    }, leaseOwner);
+  async recordSynced(
+    clientRequestId: string,
+    metadata: ReplayMetadata,
+    now = new Date(),
+    leaseOwner?: string,
+  ): Promise<OfflineIntent> {
+    return this.update(
+      clientRequestId,
+      (intent) => {
+        if (!canTransition(intent.state, "SYNCED"))
+          throw new Error(`Invalid offline intent transition: ${intent.state} -> SYNCED`);
+        intent.state = "SYNCED";
+        intent.updatedAt = now.toISOString();
+        intent.replay = { ...intent.replay, ...metadata, lastResponseAt: now.toISOString() };
+        delete intent.leaseOwner;
+        delete intent.leaseExpiresAt;
+      },
+      leaseOwner,
+    );
   }
 
   async retryFailed(clientRequestId: string, now = new Date()): Promise<OfflineIntent> {
     return this.update(clientRequestId, (intent) => {
-      if (!canTransition(intent.state, "RETRYABLE")) throw new Error(`Only failed intents can be retried: ${intent.state}`);
+      if (!canTransition(intent.state, "RETRYABLE"))
+        throw new Error(`Only failed intents can be retried: ${intent.state}`);
       intent.state = "RETRYABLE";
       intent.updatedAt = now.toISOString();
       intent.retry = { ...intent.retry, nextAttemptAt: now.toISOString(), lastError: undefined };
@@ -291,21 +372,35 @@ export class OfflineIntentQueue {
     });
   }
 
-  async claimEligible(owner: string, now = new Date(), leaseMilliseconds = 30_000): Promise<OfflineIntent | undefined> {
+  async claimEligible(
+    owner: string,
+    now = new Date(),
+    leaseMilliseconds = 30_000,
+  ): Promise<OfflineIntent | undefined> {
     const database = await this.open();
     const transaction = database.transaction(OFFLINE_INTENTS_STORE, "readwrite");
     const store = transaction.objectStore(OFFLINE_INTENTS_STORE);
     return new Promise((resolve, reject) => {
       let claimed: OfflineIntent | undefined;
       const request = store.getAll();
-      request.onerror = () => reject(request.error ?? new Error("Unable to read eligible offline intents"));
+      request.onerror = () =>
+        reject(request.error ?? new Error("Unable to read eligible offline intents"));
       request.onsuccess = () => {
         const timestamp = now.getTime();
         claimed = request.result
           .filter((candidate) => {
-            const retryReady = !candidate.retry.nextAttemptAt || Date.parse(candidate.retry.nextAttemptAt) <= timestamp;
-            const leaseExpired = !candidate.leaseExpiresAt || Date.parse(candidate.leaseExpiresAt) <= timestamp;
-            return candidate.ownerUserId === this.ownerUserId && ((candidate.state === "QUEUED" || candidate.state === "RETRYABLE") && retryReady && leaseExpired || candidate.state === "SYNCING" && leaseExpired);
+            const retryReady =
+              !candidate.retry.nextAttemptAt ||
+              Date.parse(candidate.retry.nextAttemptAt) <= timestamp;
+            const leaseExpired =
+              !candidate.leaseExpiresAt || Date.parse(candidate.leaseExpiresAt) <= timestamp;
+            return (
+              candidate.ownerUserId === this.ownerUserId &&
+              (((candidate.state === "QUEUED" || candidate.state === "RETRYABLE") &&
+                retryReady &&
+                leaseExpired) ||
+                (candidate.state === "SYNCING" && leaseExpired))
+            );
           })
           .sort((left, right) => left.createdAt.localeCompare(right.createdAt))[0];
         if (!claimed) return;
@@ -316,30 +411,48 @@ export class OfflineIntentQueue {
         store.put(claimed);
       };
       transaction.oncomplete = () => resolve(claimed);
-      transaction.onerror = () => reject(transaction.error ?? new Error("Unable to claim offline intent"));
-      transaction.onabort = () => reject(transaction.error ?? new Error("Offline intent claim aborted"));
+      transaction.onerror = () =>
+        reject(transaction.error ?? new Error("Unable to claim offline intent"));
+      transaction.onabort = () =>
+        reject(transaction.error ?? new Error("Offline intent claim aborted"));
     });
   }
 
-  async renewLease(clientRequestId: string, leaseOwner: string, now = new Date(), leaseMilliseconds = 30_000): Promise<boolean> {
+  async renewLease(
+    clientRequestId: string,
+    leaseOwner: string,
+    now = new Date(),
+    leaseMilliseconds = 30_000,
+  ): Promise<boolean> {
     const database = await this.open();
     const transaction = database.transaction(OFFLINE_INTENTS_STORE, "readwrite");
     const store = transaction.objectStore(OFFLINE_INTENTS_STORE);
     return new Promise((resolve, reject) => {
       let renewed = false;
       const request = store.get(clientRequestId);
-      request.onerror = () => reject(request.error ?? new Error("Unable to read offline intent lease"));
+      request.onerror = () =>
+        reject(request.error ?? new Error("Unable to read offline intent lease"));
       request.onsuccess = () => {
         const intent = request.result;
-        if (!intent || intent.ownerUserId !== this.ownerUserId || intent.state !== "SYNCING" || intent.leaseOwner !== leaseOwner || !intent.leaseExpiresAt || Date.parse(intent.leaseExpiresAt) <= now.getTime()) return;
+        if (
+          !intent ||
+          intent.ownerUserId !== this.ownerUserId ||
+          intent.state !== "SYNCING" ||
+          intent.leaseOwner !== leaseOwner ||
+          !intent.leaseExpiresAt ||
+          Date.parse(intent.leaseExpiresAt) <= now.getTime()
+        )
+          return;
         intent.updatedAt = now.toISOString();
         intent.leaseExpiresAt = new Date(now.getTime() + leaseMilliseconds).toISOString();
         renewed = true;
         store.put(intent);
       };
       transaction.oncomplete = () => resolve(renewed);
-      transaction.onerror = () => reject(transaction.error ?? new Error("Unable to renew offline intent lease"));
-      transaction.onabort = () => reject(transaction.error ?? new Error("Offline intent lease renewal aborted"));
+      transaction.onerror = () =>
+        reject(transaction.error ?? new Error("Unable to renew offline intent lease"));
+      transaction.onabort = () =>
+        reject(transaction.error ?? new Error("Offline intent lease renewal aborted"));
     });
   }
 
@@ -391,7 +504,11 @@ export class OfflineIntentQueue {
     });
   }
 
-  private async update(clientRequestId: string, mutate: (intent: OfflineIntent) => void, leaseOwner?: string): Promise<OfflineIntent> {
+  private async update(
+    clientRequestId: string,
+    mutate: (intent: OfflineIntent) => void,
+    leaseOwner?: string,
+  ): Promise<OfflineIntent> {
     const database = await this.open();
     const transaction = database.transaction(OFFLINE_INTENTS_STORE, "readwrite");
     const store = transaction.objectStore(OFFLINE_INTENTS_STORE);
@@ -418,8 +535,16 @@ export class OfflineIntentQueue {
         if (updated) resolve(updated);
         else reject(new Error(`Offline intent not found: ${clientRequestId}`));
       };
-      transaction.onerror = () => reject(transaction.error ?? new Error("Unable to update offline intent"));
-      transaction.onabort = () => reject(new Error(leaseLost ? OFFLINE_REPLAY_LEASE_LOST : transaction.error?.message ?? `Offline intent not found: ${clientRequestId}`));
+      transaction.onerror = () =>
+        reject(transaction.error ?? new Error("Unable to update offline intent"));
+      transaction.onabort = () =>
+        reject(
+          new Error(
+            leaseLost
+              ? OFFLINE_REPLAY_LEASE_LOST
+              : (transaction.error?.message ?? `Offline intent not found: ${clientRequestId}`),
+          ),
+        );
     });
   }
 }

@@ -28,10 +28,7 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
   function loadData() {
     setLoading(true);
     setError("");
-    Promise.all([
-      api.opsChaosScenarios(token),
-      api.opsCircuits(token).catch(() => ({})),
-    ])
+    Promise.all([api.opsChaosScenarios(token), api.opsCircuits(token).catch(() => ({}))])
       .then(([loadedScenarios, circuitMap]) => {
         setScenarios(loadedScenarios);
         const derived = deriveOperationalTargets(circuitMap);
@@ -66,7 +63,8 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
       dropRate,
     });
 
-    api.opsChaosStart(payload, token)
+    api
+      .opsChaosStart(payload, token)
       .then((created) => {
         setFeedback(`Scenario ${created.scenarioId} engaged on target ${created.targetId}.`);
         play("error");
@@ -81,7 +79,8 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
   function handleStop(id: string) {
     setError("");
     setFeedback("");
-    api.opsChaosStop(id, token)
+    api
+      .opsChaosStop(id, token)
       .then(() => {
         setFeedback(`Scenario ${id} stopped.`);
         play("tab");
@@ -94,7 +93,8 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
   function handleReset() {
     setError("");
     setFeedback("");
-    api.opsChaosReset(undefined, token)
+    api
+      .opsChaosReset(undefined, token)
       .then(() => {
         setFeedback("All active chaos faults reset.");
         play("success");
@@ -110,13 +110,13 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
     try {
       const result = await api.opsCorruptionFixture(token);
       setFeedback(
-        `Isolated simulation: baseline ${result.baselineIntegrity.status}; after fixed ledger mutation ${result.corruptedIntegrity.status}; Merkle root mismatch ${result.merkleRootMismatch}; reconciliation discrepancies ${result.reconciliationDiscrepancies}.`
+        `Isolated simulation: baseline ${result.baselineIntegrity.status}; after fixed ledger mutation ${result.corruptedIntegrity.status}; Merkle root mismatch ${result.merkleRootMismatch}; reconciliation discrepancies ${result.reconciliationDiscrepancies}.`,
       );
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Corruption fixture unavailable. Enable TX_SIMULATION_MODE=true on the API."
+          : "Corruption fixture unavailable. Enable TX_SIMULATION_MODE=true on the API.",
       );
     }
   }
@@ -145,7 +145,10 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
 
       {error && <InlineError message={error} />}
       {feedback && (
-        <div className="console-card" style={{ borderColor: "var(--accent)", color: "var(--accent)" }}>
+        <div
+          className="console-card"
+          style={{ borderColor: "var(--accent)", color: "var(--accent)" }}
+        >
           {feedback}
         </div>
       )}
@@ -153,8 +156,8 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
       <div className="console-card">
         <h3>Controlled ledger corruption fixture</h3>
         <p>
-          Isolated simulation only. The fixed test record is discarded after verification; production ledger data is
-          never changed. Requires TX_SIMULATION_MODE=true on the API.
+          Isolated simulation only. The fixed test record is discarded after verification;
+          production ledger data is never changed. Requires TX_SIMULATION_MODE=true on the API.
         </p>
         <Button variant="secondary" onClick={runCorruptionFixture}>
           Run corruption detection
@@ -165,15 +168,18 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
         <div className="console-notice-box" style={{ marginBottom: "1.25rem", padding: "1rem" }}>
           <span className="console-notice-tag">TARGET REGISTRATION REQUIRED</span>
           <p style={{ margin: 0 }}>
-            No execution targets are registered with the circuit breaker (<code>GET /api/ops/circuit</code> returned 0
-            targets). Scenario submission is disabled until operational targets are available.
+            No execution targets are registered with the circuit breaker (
+            <code>GET /api/ops/circuit</code> returned 0 targets). Scenario submission is disabled
+            until operational targets are available.
           </p>
         </div>
       )}
 
       <form className="console-form-inline" onSubmit={handleStart}>
         <div className="console-form-group">
-          <label className="console-form-label" htmlFor="chaos-id">Scenario ID</label>
+          <label className="console-form-label" htmlFor="chaos-id">
+            Scenario ID
+          </label>
           <input
             id="chaos-id"
             className="console-input"
@@ -184,7 +190,9 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
         </div>
 
         <div className="console-form-group">
-          <label className="console-form-label" htmlFor="chaos-target">Target</label>
+          <label className="console-form-label" htmlFor="chaos-target">
+            Target
+          </label>
           <select
             id="chaos-target"
             className="console-select"
@@ -194,7 +202,9 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
             required
           >
             {circuitTargets.length === 0 ? (
-              <option value="" disabled>No operational targets</option>
+              <option value="" disabled>
+                No operational targets
+              </option>
             ) : (
               circuitTargets.map((t) => (
                 <option key={t} value={t}>
@@ -206,7 +216,9 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
         </div>
 
         <div className="console-form-group">
-          <label className="console-form-label" htmlFor="chaos-type">Fault Type</label>
+          <label className="console-form-label" htmlFor="chaos-type">
+            Fault Type
+          </label>
           <select
             id="chaos-type"
             className="console-select"
@@ -221,7 +233,9 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
         </div>
 
         <div className="console-form-group" style={{ minWidth: 100 }}>
-          <label className="console-form-label" htmlFor="chaos-duration">Duration (ms)</label>
+          <label className="console-form-label" htmlFor="chaos-duration">
+            Duration (ms)
+          </label>
           <input
             id="chaos-duration"
             type="number"
@@ -237,7 +251,9 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
 
         {faultType === "LATENCY" && (
           <div className="console-form-group" style={{ minWidth: 100 }}>
-            <label className="console-form-label" htmlFor="chaos-latency">Latency (ms)</label>
+            <label className="console-form-label" htmlFor="chaos-latency">
+              Latency (ms)
+            </label>
             <input
               id="chaos-latency"
               type="number"
@@ -253,7 +269,9 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
 
         {faultType === "TRANSIENT_DROP" && (
           <div className="console-form-group" style={{ minWidth: 100 }}>
-            <label className="console-form-label" htmlFor="chaos-droprate">Drop Rate</label>
+            <label className="console-form-label" htmlFor="chaos-droprate">
+              Drop Rate
+            </label>
             <input
               id="chaos-droprate"
               type="number"
@@ -290,11 +308,17 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
             {activeList.length === 0 ? (
               <div className="console-card">
                 <p className="console-meta-text">
-                  No active controlled-fault scenarios reported. This list does not establish bank health.
+                  No active controlled-fault scenarios reported. This list does not establish bank
+                  health.
                 </p>
               </div>
             ) : (
-              <div className="console-table-wrap" tabIndex={0} role="region" aria-label="Operational evidence table">
+              <div
+                className="console-table-wrap"
+                tabIndex={0}
+                role="region"
+                aria-label="Operational evidence table"
+              >
                 <table className="console-table">
                   <thead>
                     <tr>
@@ -310,9 +334,13 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
                   <tbody>
                     {activeList.map((s) => (
                       <tr key={s.id}>
-                        <td className="mono" style={{ fontWeight: 600 }}>{s.scenarioId}</td>
+                        <td className="mono" style={{ fontWeight: 600 }}>
+                          {s.scenarioId}
+                        </td>
                         <td className="mono">{s.targetId}</td>
-                        <td><span className="console-pill console-pill-warning">{s.type}</span></td>
+                        <td>
+                          <span className="console-pill console-pill-warning">{s.type}</span>
+                        </td>
                         <td className="mono" style={{ fontSize: ".72rem" }}>
                           {s.parameters.latencyMs ? `lat: ${s.parameters.latencyMs}ms ` : ""}
                           {s.parameters.dropRate ? `drop: ${s.parameters.dropRate * 100}% ` : ""}
@@ -345,7 +373,12 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
                   <h2>Historical Scenarios</h2>
                 </div>
               </div>
-              <div className="console-table-wrap" tabIndex={0} role="region" aria-label="Operational evidence table">
+              <div
+                className="console-table-wrap"
+                tabIndex={0}
+                role="region"
+                aria-label="Operational evidence table"
+              >
                 <table className="console-table">
                   <thead>
                     <tr>
@@ -362,10 +395,16 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
                       <tr key={s.id}>
                         <td className="mono">{s.scenarioId}</td>
                         <td className="mono">{s.targetId}</td>
-                        <td><span className="console-pill console-pill-neutral">{s.type}</span></td>
+                        <td>
+                          <span className="console-pill console-pill-neutral">{s.type}</span>
+                        </td>
                         <td className="mono">{formatIso(s.startedAt)}</td>
-                        <td className="mono">{s.stoppedAt ? formatIso(s.stoppedAt) : formatIso(s.expiresAt)}</td>
-                        <td className="mono" style={{ fontSize: ".72rem" }}>{s.createdBy}</td>
+                        <td className="mono">
+                          {s.stoppedAt ? formatIso(s.stoppedAt) : formatIso(s.expiresAt)}
+                        </td>
+                        <td className="mono" style={{ fontSize: ".72rem" }}>
+                          {s.createdBy}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

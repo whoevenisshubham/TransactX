@@ -16,11 +16,7 @@ import { CopyValue } from "../../shared/CopyValue";
 import type { Payment } from "../../types";
 import type { ReceiptDrawerProps } from "./types";
 
-export function ReceiptDrawer({
-  paymentID,
-  token,
-  onNavigate,
-}: ReceiptDrawerProps) {
+export function ReceiptDrawer({ paymentID, token, onNavigate }: ReceiptDrawerProps) {
   const [payment, setPayment] = useState<Payment | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -69,11 +65,7 @@ export function ReceiptDrawer({
 
   return (
     <div className="details-page">
-      <button
-        type="button"
-        className="back-link"
-        onClick={() => onNavigate("transactions")}
-      >
+      <button type="button" className="back-link" onClick={() => onNavigate("transactions")}>
         <Icon name="arrow" size={15} />
         Back to transactions
       </button>
@@ -92,8 +84,8 @@ export function ReceiptDrawer({
           payment.state === "COMPLETED"
             ? "emerald"
             : payment.state === "FAILED" || payment.state === "REVERSED"
-            ? "crimson"
-            : "cobalt"
+              ? "crimson"
+              : "cobalt"
         }
         className="details-hero"
       >
@@ -104,8 +96,8 @@ export function ReceiptDrawer({
                 payment.state === "COMPLETED"
                   ? "success"
                   : payment.state === "FAILED" || payment.state === "REVERSED"
-                  ? "error"
-                  : "warning"
+                    ? "error"
+                    : "warning"
               }
             />
             Amount
@@ -137,8 +129,8 @@ export function ReceiptDrawer({
               payment.completedAt
                 ? formatDate(payment.completedAt)
                 : ["FAILED", "REVERSED"].includes(payment.state)
-                ? "No completed settlement recorded"
-                : "Pending network settlement"
+                  ? "No completed settlement recorded"
+                  : "Pending network settlement"
             }
           />
           {payment.durationMs !== undefined && (

@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { ArrowRight, Play, RotateCcw, AlertTriangle, ShieldCheck } from "lucide-react";
-import { NetworkCanvas, SpotlightCard, useAudioEngine, type NetworkSimulationMode } from "../../components/effects";
+import {
+  NetworkCanvas,
+  SpotlightCard,
+  useAudioEngine,
+  type NetworkSimulationMode,
+} from "../../components/effects";
 
 export const narrative = [
   {
@@ -41,7 +46,8 @@ const STRATEGY_LAB = [
     name: "1. Blind Retry",
     verdict: "UNSAFE · DOUBLE DEBIT",
     tone: "danger",
-    summary: "Retrying without idempotency creates a second transfer while the first credit succeeded silently.",
+    summary:
+      "Retrying without idempotency creates a second transfer while the first credit succeeded silently.",
     stateMap: [
       { label: "Bank A Debits", val: "₹200.00 (2× charged)" },
       { label: "Bank B Credits", val: "₹200.00 (duplicated)" },
@@ -53,7 +59,8 @@ const STRATEGY_LAB = [
     name: "2. Premature Failure",
     verdict: "INCONSISTENT · GHOST FUNDS",
     tone: "danger",
-    summary: "Marking timeout as FAILED refunds sender immediately while recipient bank actually settled ₹100.",
+    summary:
+      "Marking timeout as FAILED refunds sender immediately while recipient bank actually settled ₹100.",
     stateMap: [
       { label: "Sender App", val: "Refunded (+₹100)" },
       { label: "Bank B Schema", val: "Credited (+₹100)" },
@@ -77,7 +84,8 @@ const STRATEGY_LAB = [
     name: "4. TransactX Protocol",
     verdict: "AUTHORITATIVE RECOVERY",
     tone: "success",
-    summary: "Quarantines into PENDING_RECONCILIATION, acquires fenced lease, probes original ID, and converges safely.",
+    summary:
+      "Quarantines into PENDING_RECONCILIATION, acquires fenced lease, probes original ID, and converges safely.",
     stateMap: [
       { label: "Central Status", val: "PENDING_RECONCILIATION -> COMPLETED" },
       { label: "Lease Fencing", val: "HeartbeatLease monotonic epoch" },
@@ -109,7 +117,10 @@ export function TwoPhaseNarrative() {
   }, [autoPlay, play]);
 
   return (
-    <section id="how-it-works" className="border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+    <section
+      id="how-it-works"
+      className="border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)]"
+    >
       <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20 space-y-12">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="max-w-2xl space-y-2">
@@ -132,7 +143,10 @@ export function TwoPhaseNarrative() {
               }}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-mono font-semibold text-[var(--text-primary)] hover:border-[var(--border-active)] cursor-pointer"
             >
-              <Play className="w-3.5 h-3.5 text-[var(--blueprint-emerald,#10b981)]" aria-hidden="true" />
+              <Play
+                className="w-3.5 h-3.5 text-[var(--blueprint-emerald,#10b981)]"
+                aria-hidden="true"
+              />
               <span>{autoPlay ? "Pause walkthrough" : "Play sequence"}</span>
             </button>
             <button
@@ -193,7 +207,9 @@ export function TwoPhaseNarrative() {
                     </span>
                     <ArrowRight
                       className={`w-4 h-4 shrink-0 transition-transform ${
-                        active ? "text-[var(--action-accent-bg)] translate-x-0.5" : "text-[var(--text-tertiary)]"
+                        active
+                          ? "text-[var(--action-accent-bg)] translate-x-0.5"
+                          : "text-[var(--text-tertiary)]"
                       }`}
                       aria-hidden="true"
                     />
@@ -223,8 +239,8 @@ export function TwoPhaseNarrative() {
                     step === 1
                       ? "border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)]"
                       : step === 2
-                      ? "border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]"
-                      : "border-[var(--border-hairline)] bg-[var(--bg-surface-raised)] text-[var(--text-primary)]"
+                        ? "border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]"
+                        : "border-[var(--border-hairline)] bg-[var(--bg-surface-raised)] text-[var(--text-primary)]"
                   }`}
                 >
                   {moment.state}
@@ -237,12 +253,20 @@ export function TwoPhaseNarrative() {
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-raised)]/60 p-3.5">
-                  <div className="font-mono text-[11px] uppercase text-[var(--text-tertiary)]">Bank A</div>
-                  <div className="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">{moment.a}</div>
+                  <div className="font-mono text-[11px] uppercase text-[var(--text-tertiary)]">
+                    Bank A
+                  </div>
+                  <div className="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
+                    {moment.a}
+                  </div>
                 </div>
                 <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-raised)]/60 p-3.5">
-                  <div className="font-mono text-[11px] uppercase text-[var(--text-tertiary)]">Bank B</div>
-                  <div className="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">{moment.b}</div>
+                  <div className="font-mono text-[11px] uppercase text-[var(--text-tertiary)]">
+                    Bank B
+                  </div>
+                  <div className="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
+                    {moment.b}
+                  </div>
                 </div>
               </div>
 
@@ -251,7 +275,9 @@ export function TwoPhaseNarrative() {
                   <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--text-tertiary)]">
                     Central payment outcome
                   </div>
-                  <div className="text-base font-bold text-[var(--text-primary)]">{moment.outcome}</div>
+                  <div className="text-base font-bold text-[var(--text-primary)]">
+                    {moment.outcome}
+                  </div>
                 </div>
                 <span className="font-mono text-xs text-[var(--text-tertiary)]">
                   Bank observations & central state stay distinct
@@ -277,8 +303,8 @@ export function TwoPhaseNarrative() {
                 strategy.tone === "success"
                   ? "border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]"
                   : strategy.tone === "warning"
-                  ? "border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]"
-                  : "border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)]"
+                    ? "border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]"
+                    : "border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)]"
               }`}
             >
               {strategy.tone === "success" ? (
@@ -321,8 +347,12 @@ export function TwoPhaseNarrative() {
                 key={entry.label}
                 className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-raised)]/50 p-3.5"
               >
-                <div className="font-mono text-[11px] text-[var(--text-tertiary)]">{entry.label}</div>
-                <div className="mt-1 font-mono text-xs font-bold text-[var(--text-primary)]">{entry.val}</div>
+                <div className="font-mono text-[11px] text-[var(--text-tertiary)]">
+                  {entry.label}
+                </div>
+                <div className="mt-1 font-mono text-xs font-bold text-[var(--text-primary)]">
+                  {entry.val}
+                </div>
               </div>
             ))}
           </div>

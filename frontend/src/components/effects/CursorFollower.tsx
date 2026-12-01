@@ -28,7 +28,9 @@ export function CursorFollower() {
       springY.set(e.clientY);
       if (!visible) setVisible(true);
       const rawTarget = e.target as HTMLElement | null;
-      if (rawTarget?.closest?.("button, a, input, textarea, select, [role='button'], [role='tab']")) {
+      if (
+        rawTarget?.closest?.("button, a, input, textarea, select, [role='button'], [role='tab']")
+      ) {
         setLabel(null);
         return;
       }

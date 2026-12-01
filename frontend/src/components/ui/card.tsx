@@ -1,10 +1,6 @@
 import React from "react";
 
-export function Card({
-  className = "",
-  children,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
+export function Card({ className = "", children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={`rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--shadow-subtle)] transition-all ${className}`}
@@ -51,10 +47,7 @@ export function CardDescription({
   ...props
 }: React.HTMLAttributes<HTMLParagraphElement>) {
   return (
-    <p
-      className={`text-xs text-[var(--text-secondary)] leading-relaxed ${className}`}
-      {...props}
-    >
+    <p className={`text-xs text-[var(--text-secondary)] leading-relaxed ${className}`} {...props}>
       {children}
     </p>
   );

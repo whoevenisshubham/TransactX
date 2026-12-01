@@ -2,13 +2,7 @@ import React from "react";
 import { Skeleton } from "../../components";
 import type { ConsoleIconName } from "./types";
 
-export function ConsoleIcon({
-  name,
-  size = 18,
-}: {
-  name: ConsoleIconName;
-  size?: number;
-}) {
+export function ConsoleIcon({ name, size = 18 }: { name: ConsoleIconName; size?: number }) {
   const paths: Record<ConsoleIconName, React.ReactNode> = {
     overview: (
       <>

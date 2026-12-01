@@ -41,12 +41,12 @@ describe("Milestone 20-R.1 Production Remediation & Payment Safety Regressions",
       assert.strictEqual(
         url.pathname,
         `/api/payments/idempotency/${encodeURIComponent(testKey)}`,
-        "Must correctly encode idempotency key in URL path"
+        "Must correctly encode idempotency key in URL path",
       );
       assert.strictEqual(
         (capturedHeaders as Record<string, string>)?.["Authorization"],
         `Bearer ${testToken}`,
-        "Must pass Bearer token in Authorization header"
+        "Must pass Bearer token in Authorization header",
       );
       assert.strictEqual(result.id, "pmt-committed-001");
       assert.strictEqual(result.state, "COMPLETED");
@@ -61,7 +61,7 @@ describe("Milestone 20-R.1 Production Remediation & Payment Safety Regressions",
     globalThis.fetch = async () => {
       return new Response(
         JSON.stringify({ error: { code: "NOT_FOUND", message: "payment not found" } }),
-        { status: 404, headers: { "Content-Type": "application/json" } }
+        { status: 404, headers: { "Content-Type": "application/json" } },
       );
     };
 
@@ -74,7 +74,7 @@ describe("Milestone 20-R.1 Production Remediation & Payment Safety Regressions",
           assert.strictEqual(err instanceof ApiError, true);
           assert.strictEqual((err as ApiError).status, 404);
           return true;
-        }
+        },
       );
     } finally {
       globalThis.fetch = originalFetch;
@@ -139,7 +139,9 @@ describe("Milestone 20-R.1 Production Remediation & Payment Safety Regressions",
       return [];
     };
 
-    async function sweepCycle(workerResults: Array<{ outcome: "SYNCED" | "FAILED" | "PENDING" | "RETRYABLE" }>) {
+    async function sweepCycle(
+      workerResults: Array<{ outcome: "SYNCED" | "FAILED" | "PENDING" | "RETRYABLE" }>,
+    ) {
       if (workerResults.length > 0) {
         if (workerResults.some((r) => r.outcome === "SYNCED" || r.outcome === "FAILED")) {
           await mockApiPayments();
@@ -181,14 +183,14 @@ describe("Milestone 20-R.1 Production Remediation & Payment Safety Regressions",
       assert.strictEqual(
         url.pathname,
         "/api/ops/reconciliation/runs/run-m20-xyz/discrepancies",
-        "Must target discrepancies endpoint for run"
+        "Must target discrepancies endpoint for run",
       );
       assert.strictEqual(url.searchParams.get("limit"), "25");
       assert.strictEqual(url.searchParams.get("offset"), "100");
       assert.strictEqual(
         (requestedHeaders as Record<string, string>)?.["Authorization"],
         "Bearer ops-bearer-token",
-        "Must supply Authorization Bearer token"
+        "Must supply Authorization Bearer token",
       );
     } finally {
       globalThis.fetch = originalFetch;
@@ -211,6 +213,10 @@ describe("Milestone 20-R.1 Production Remediation & Payment Safety Regressions",
     const p2 = mockLookup("bob@bank2", 5);
 
     await Promise.all([p1, p2]);
-    assert.strictEqual(resolvedRecipient, "bob@bank2", "Stale earlier lookup must not overwrite newer lookup");
+    assert.strictEqual(
+      resolvedRecipient,
+      "bob@bank2",
+      "Stale earlier lookup must not overwrite newer lookup",
+    );
   });
 });

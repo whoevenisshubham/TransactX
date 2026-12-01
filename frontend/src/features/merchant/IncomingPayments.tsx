@@ -1,6 +1,14 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Amount, Button, EmptyState, formatDate, Icon, PageHeader, StatusBadge } from "../../components";
+import {
+  Amount,
+  Button,
+  EmptyState,
+  formatDate,
+  Icon,
+  PageHeader,
+  StatusBadge,
+} from "../../components";
 import { DotSentinel, useAudioEngine } from "../../components/effects";
 import { CopyValue } from "../../shared/CopyValue";
 import type { Payment } from "./types";
@@ -14,9 +22,10 @@ export function IncomingPayments({ payments, onRefresh }: IncomingPaymentsProps)
   const [filter, setFilter] = useState("ALL");
   const { play } = useAudioEngine();
   const received = payments.filter((p) => p.direction === "RECEIVED");
-  const activeFilter = filter !== "ALL" && !received.some((p) => p.state === filter) ? "ALL" : filter;
+  const activeFilter =
+    filter !== "ALL" && !received.some((p) => p.state === filter) ? "ALL" : filter;
   const filtered = received.filter(
-    (payment) => activeFilter === "ALL" || payment.state === activeFilter
+    (payment) => activeFilter === "ALL" || payment.state === activeFilter,
   );
 
   return (
@@ -53,17 +62,12 @@ export function IncomingPayments({ payments, onRefresh }: IncomingPaymentsProps)
               <DotSentinel state="idle" />
               {received.length} {received.length === 1 ? "payment" : "payments"} in recent feed
             </span>
-            <span className="toolbar-note">
-              Most recent first · Open a receipt for details
-            </span>
+            <span className="toolbar-note">Most recent first · Open a receipt for details</span>
           </div>
 
           <label className="merchant-status-filter">
             Payment status
-            <select
-              value={activeFilter}
-              onChange={(event) => setFilter(event.target.value)}
-            >
+            <select value={activeFilter} onChange={(event) => setFilter(event.target.value)}>
               <option value="ALL">All outcomes</option>
               {[...new Set(received.map((payment) => payment.state))].map((state) => (
                 <option key={state} value={state}>
@@ -75,9 +79,7 @@ export function IncomingPayments({ payments, onRefresh }: IncomingPaymentsProps)
 
           <div className="ops-table-scroll">
             <table className="ops-table merchant-receipt-table">
-              <caption>
-                {filtered.length} matching incoming payments in this loaded page
-              </caption>
+              <caption>{filtered.length} matching incoming payments in this loaded page</caption>
               <thead>
                 <tr>
                   <th scope="col">Customer</th>

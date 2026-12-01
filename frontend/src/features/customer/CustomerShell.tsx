@@ -26,8 +26,11 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
   const [view, setView] = useState<View>(readView());
   const [selectedPaymentID, setSelectedPaymentID] = useState<string | null>(readPaymentID());
   const [unresolvedStore, setUnresolvedStore] = useState<DurableUnresolvedStore | null>(null);
-  const [storeStatus, setStoreStatus] = useState<"uninitialized" | "loading" | "ready" | "failed">("uninitialized");
-  const [activeUnresolvedIntent, setActiveUnresolvedIntent] = useState<DurableUnresolvedIntent | null>(null);
+  const [storeStatus, setStoreStatus] = useState<"uninitialized" | "loading" | "ready" | "failed">(
+    "uninitialized",
+  );
+  const [activeUnresolvedIntent, setActiveUnresolvedIntent] =
+    useState<DurableUnresolvedIntent | null>(null);
   const replayRef = useRef<() => Promise<void>>(() => Promise.resolve());
 
   useEffect(() => {
@@ -96,13 +99,7 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
 
   async function refreshQueue(scopedQueue = queue) {
     if (!scopedQueue) return;
-    const states: OfflineIntent["state"][] = [
-      "QUEUED",
-      "SYNCING",
-      "SYNCED",
-      "RETRYABLE",
-      "FAILED",
-    ];
+    const states: OfflineIntent["state"][] = ["QUEUED", "SYNCING", "SYNCED", "RETRYABLE", "FAILED"];
     const records = (
       await Promise.all(states.map((state) => scopedQueue.listByState(state)))
     ).flat();
@@ -129,7 +126,7 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
           payload,
           token,
           idempotencyKey,
-          clientRequestId
+          clientRequestId,
         );
         return { payment: response.data, status: response.status };
       },
@@ -249,8 +246,8 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
     const path = paymentID
       ? `/transactions/${paymentID}`
       : nextView === "home"
-      ? "/"
-      : `/${nextView}`;
+        ? "/"
+        : `/${nextView}`;
     window.history.pushState({}, "", path);
     setView(nextView);
     setSelectedPaymentID(paymentID ?? null);
@@ -259,14 +256,16 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
 
   function refreshPayments() {
     const currentGen = ++refreshGenRef.current;
-    api.payments(token)
+    api
+      .payments(token)
       .then((data) => {
         if (currentGen === refreshGenRef.current) {
           setPayments(data);
         }
       })
       .catch(() => undefined);
-    api.accounts(token)
+    api
+      .accounts(token)
       .then((data) => {
         if (currentGen === refreshGenRef.current) {
           setAccounts(data);
@@ -289,7 +288,7 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
           payload,
           token,
           idempotencyKey,
-          requestId
+          requestId,
         );
         return { payment: response.data, status: response.status };
       },
@@ -397,10 +396,10 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
           {view === "home"
             ? "Overview"
             : view === "pay"
-            ? "Send money"
-            : view === "details"
-            ? "Receipt"
-            : "Activity"}
+              ? "Send money"
+              : view === "details"
+                ? "Receipt"
+                : "Activity"}
         </span>
         <NetworkStatus online={online} />
       </div>
@@ -416,7 +415,10 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
             <span>
               Unresolved transfer pending: <Amount paise={activeUnresolvedIntent.amountPaise} /> to{" "}
               <strong>{activeUnresolvedIntent.recipient.name}</strong> (Idempotency key:{" "}
-              <code className="font-mono text-xs">{activeUnresolvedIntent.idempotencyKey.slice(0, 8)}…</code>)
+              <code className="font-mono text-xs">
+                {activeUnresolvedIntent.idempotencyKey.slice(0, 8)}…
+              </code>
+              )
             </span>
           </div>
           <Button size="sm" onClick={() => navigate("pay")}>
@@ -453,16 +455,10 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
         />
       )}
 
-      {view === "transactions" && (
-        <TransactionActivity payments={payments} onNavigate={navigate} />
-      )}
+      {view === "transactions" && <TransactionActivity payments={payments} onNavigate={navigate} />}
 
       {view === "details" && selectedPaymentID && (
-        <ReceiptDrawer
-          paymentID={selectedPaymentID}
-          token={token}
-          onNavigate={navigate}
-        />
+        <ReceiptDrawer paymentID={selectedPaymentID} token={token} onNavigate={navigate} />
       )}
 
       <OfflineQueuePanel intents={queueIntents} onRetry={retryIntent} />

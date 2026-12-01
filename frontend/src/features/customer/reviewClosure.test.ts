@@ -41,7 +41,7 @@ describe("Milestone 20-R.4 Code Review Closure & Customer State Correctness", ()
       assert.strictEqual(
         stateAccounts[0].balancePaise,
         40000,
-        "The newer generation response (40000) must be preserved and not overwritten by the slower older response"
+        "The newer generation response (40000) must be preserved and not overwritten by the slower older response",
       );
     });
 
@@ -73,7 +73,11 @@ describe("Milestone 20-R.4 Code Review Closure & Customer State Correctness", ()
         onPaymentCompleted(completedPayment);
       }
 
-      assert.strictEqual(refreshTriggered, true, "onPaymentCompleted must fire on TERMINAL_COMPLETED");
+      assert.strictEqual(
+        refreshTriggered,
+        true,
+        "onPaymentCompleted must fire on TERMINAL_COMPLETED",
+      );
     });
 
     it("does not trigger balance refresh callback on non-terminal or intermediate payment states", () => {
@@ -103,16 +107,29 @@ describe("Milestone 20-R.4 Code Review Closure & Customer State Correctness", ()
         onPaymentCompleted();
       }
 
-      assert.strictEqual(refreshTriggered, false, "Balance refresh must NOT fire on NON_TERMINAL_PROCESSING");
+      assert.strictEqual(
+        refreshTriggered,
+        false,
+        "Balance refresh must NOT fire on NON_TERMINAL_PROCESSING",
+      );
     });
   });
 
   describe("2. Offline Replay Event-Driven Scheduler", () => {
     it("calculates earliest nextAttemptAt delta and avoids polling loops when queue is empty", () => {
       const retryableIntents = [
-        { id: "intent-1", retry: { attemptCount: 1, nextAttemptAt: new Date(Date.now() + 60000).toISOString() } },
-        { id: "intent-2", retry: { attemptCount: 2, nextAttemptAt: new Date(Date.now() + 20000).toISOString() } },
-        { id: "intent-3", retry: { attemptCount: 1, nextAttemptAt: new Date(Date.now() + 45000).toISOString() } },
+        {
+          id: "intent-1",
+          retry: { attemptCount: 1, nextAttemptAt: new Date(Date.now() + 60000).toISOString() },
+        },
+        {
+          id: "intent-2",
+          retry: { attemptCount: 2, nextAttemptAt: new Date(Date.now() + 20000).toISOString() },
+        },
+        {
+          id: "intent-3",
+          retry: { attemptCount: 1, nextAttemptAt: new Date(Date.now() + 45000).toISOString() },
+        },
       ];
 
       const now = Date.now();
@@ -142,8 +159,14 @@ describe("Milestone 20-R.4 Code Review Closure & Customer State Correctness", ()
 
     it("schedules immediate execution if any intent is due now or has past nextAttemptAt", () => {
       const retryableIntents = [
-        { id: "intent-1", retry: { attemptCount: 1, nextAttemptAt: new Date(Date.now() - 5000).toISOString() } },
-        { id: "intent-2", retry: { attemptCount: 2, nextAttemptAt: new Date(Date.now() + 20000).toISOString() } },
+        {
+          id: "intent-1",
+          retry: { attemptCount: 1, nextAttemptAt: new Date(Date.now() - 5000).toISOString() },
+        },
+        {
+          id: "intent-2",
+          retry: { attemptCount: 2, nextAttemptAt: new Date(Date.now() + 20000).toISOString() },
+        },
       ];
 
       const now = Date.now();
@@ -165,7 +188,11 @@ describe("Milestone 20-R.4 Code Review Closure & Customer State Correctness", ()
         }
       }
 
-      assert.strictEqual(earliestDueTime, 0, "Past or due-now nextAttemptAt must evaluate to immediate execution (0)");
+      assert.strictEqual(
+        earliestDueTime,
+        0,
+        "Past or due-now nextAttemptAt must evaluate to immediate execution (0)",
+      );
     });
   });
 
@@ -191,7 +218,11 @@ describe("Milestone 20-R.4 Code Review Closure & Customer State Correctness", ()
         activeRecipient = slowResolvedRecipient;
       }
 
-      assert.strictEqual(activeRecipient, null, "In-flight recipient lookup must be discarded when generation increments");
+      assert.strictEqual(
+        activeRecipient,
+        null,
+        "In-flight recipient lookup must be discarded when generation increments",
+      );
     });
 
     it("captures and submits strictly the frozen reviewed payload", () => {
@@ -246,7 +277,11 @@ describe("Milestone 20-R.4 Code Review Closure & Customer State Correctness", ()
         verifyResult = resolutionResult;
       }
 
-      assert.strictEqual(verifyResult, null, "Older proof verification verdict must not attach to newer proof");
+      assert.strictEqual(
+        verifyResult,
+        null,
+        "Older proof verification verdict must not attach to newer proof",
+      );
     });
 
     it("ChaosView: default duration 30000ms satisfies HTML5 native step validation", () => {
@@ -257,7 +292,11 @@ describe("Milestone 20-R.4 Code Review Closure & Customer State Correctness", ()
       // Native HTML5 input validity formula for min and step:
       // Value is valid if (value - min) % step === 0
       const isStepValid = (defaultDuration - min) % step === 0;
-      assert.strictEqual(isStepValid, true, "(30000 - 1000) % 1000 === 0 satisfies HTML5 step constraint");
+      assert.strictEqual(
+        isStepValid,
+        true,
+        "(30000 - 1000) % 1000 === 0 satisfies HTML5 step constraint",
+      );
     });
 
     it("ReconciliationView: pagination Previous button is enabled on offset > 0 even if page has 0 items", () => {
@@ -265,7 +304,11 @@ describe("Milestone 20-R.4 Code Review Closure & Customer State Correctness", ()
 
       // Logic check: if discrepancies.length === 0, Previous button should still be available if offset > 0
       const shouldRenderPrevious = offset > 0;
-      assert.strictEqual(shouldRenderPrevious, true, "User must not be trapped if an offset returns empty discrepancies");
+      assert.strictEqual(
+        shouldRenderPrevious,
+        true,
+        "User must not be trapped if an offset returns empty discrepancies",
+      );
     });
   });
 });
