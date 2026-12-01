@@ -525,3 +525,15 @@ func TestSpanDTO_JSONSerialization_Gate4Contracts(t *testing.T) {
 	}
 }
 
+func TestTruncateString_PreservesUTF8Boundaries(t *testing.T) {
+	// "₹" is 3 bytes in UTF-8 (0xE2 0x82 0xB9). Slicing mid-rune must back up cleanly.
+	input := "ab₹cd"
+	got := truncateString(input, 4)
+	if got != "ab" {
+		t.Fatalf("truncateString(%q, 4) = %q, want %q", input, got, "ab")
+	}
+	if exact := truncateString(input, 5); exact != "ab₹" {
+		t.Fatalf("truncateString(%q, 5) = %q, want %q", input, exact, "ab₹")
+	}
+}
+

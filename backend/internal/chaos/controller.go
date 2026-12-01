@@ -117,15 +117,21 @@ func (c *Controller) SetTargetValidator(v TargetValidator) {
 }
 
 func (c *Controller) now() time.Time {
-	if c.nowFunc != nil {
-		return c.nowFunc()
+	c.mu.RLock()
+	fn := c.nowFunc
+	c.mu.RUnlock()
+	if fn != nil {
+		return fn()
 	}
 	return time.Now()
 }
 
 func (c *Controller) sleep(ctx context.Context, d time.Duration) error {
-	if c.sleepFunc != nil {
-		return c.sleepFunc(ctx, d)
+	c.mu.RLock()
+	fn := c.sleepFunc
+	c.mu.RUnlock()
+	if fn != nil {
+		return fn(ctx, d)
 	}
 	if d <= 0 {
 		return nil

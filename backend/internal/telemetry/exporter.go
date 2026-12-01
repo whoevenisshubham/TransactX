@@ -480,5 +480,10 @@ func truncateString(s string, maxLen int) string {
 	if len(s) <= maxLen {
 		return s
 	}
-	return s[:maxLen]
+	// Trim at a valid UTF-8 rune boundary to avoid splitting multi-byte characters.
+	cut := maxLen
+	for cut > 0 && (s[cut]&0xC0) == 0x80 {
+		cut--
+	}
+	return s[:cut]
 }

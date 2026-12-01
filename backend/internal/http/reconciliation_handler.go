@@ -625,6 +625,7 @@ func (handler *Handler) reconciliationVerifyProof(writer http.ResponseWriter, re
 		return
 	}
 
+	request.Body = http.MaxBytesReader(writer, request.Body, 1<<20)
 	body, err := io.ReadAll(request.Body)
 	if err != nil {
 		writeAPIError(writer, request, common.NewAPIError("INVALID_REQUEST", "failed to read request body", http.StatusBadRequest))

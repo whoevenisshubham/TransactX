@@ -169,6 +169,9 @@ func (s *TraceStore) GetTrace(ctx context.Context, traceID string) (*TraceRespon
 			Links:        links,
 		})
 	}
+	if err := rows.Err(); err != nil {
+		s.logger.Error("failed iterating trace span rows", "error", err, "trace_id", traceID)
+	}
 
 	if len(spans) == 0 {
 		return resp, nil
@@ -208,9 +211,13 @@ func (s *TraceStore) GetTraceIDsForPayment(ctx context.Context, paymentID uuid.U
 	var traceIDs []string
 	for rows.Next() {
 		var tid string
-		if err := rows.Scan(&tid); err == nil {
-			traceIDs = append(traceIDs, tid)
+		if err := rows.Scan(&tid); err != nil {
+			return nil, fmt.Errorf("failed to scan payment trace ID: %w", err)
 		}
+		traceIDs = append(traceIDs, tid)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed iterating payment trace IDs: %w", err)
 	}
 	if traceIDs == nil {
 		traceIDs = []string{}

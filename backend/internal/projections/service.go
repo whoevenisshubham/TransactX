@@ -39,7 +39,10 @@ func (s *Service) ProcessBatch(ctx context.Context, workerID string, maxCount in
 
 	for _, d := range deliveries {
 		event, err := s.store.GetEvent(ctx, d.EventID)
-		if err != nil || event == nil {
+		if err != nil {
+			return processed, fmt.Errorf("get event %s: %w", d.EventID, err)
+		}
+		if event == nil {
 			_, _ = s.dispatcher.QuarantineDelivery(ctx, d.ConsumerName, d.EventID, workerID, d.LeaseEpoch, "EVENT_NOT_FOUND")
 			continue
 		}

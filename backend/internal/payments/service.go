@@ -466,12 +466,6 @@ func (service *Service) RoutedAdaptersForPayment(ctx context.Context, payment Pa
 	return nil, nil, false, nil
 }
 
-func (service *Service) routedAdaptersFor(sourceBankID, destinationBankID *uuid.UUID) (bank.BankAdapter, bank.BankAdapter, bool) {
-	payment := Payment{SourceBankID: sourceBankID, DestinationBankID: destinationBankID}
-	src, dst, ok, _ := service.RoutedAdaptersForPayment(context.Background(), payment)
-	return src, dst, ok
-}
-
 func paymentRequestHash(sourceAccountID uuid.UUID, recipient string, amountPaise int64, currency string, notes ...string) string {
 	note := ""
 	if len(notes) > 0 {

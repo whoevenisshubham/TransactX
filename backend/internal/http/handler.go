@@ -369,6 +369,10 @@ func (h *Handler) health(writer http.ResponseWriter, request *http.Request) {
 }
 
 func (h *Handler) databaseHealth(writer http.ResponseWriter, request *http.Request) {
+	if h.db == nil {
+		writeAPIError(writer, request, common.NewAPIError("SERVICE_UNAVAILABLE", "database unconfigured", http.StatusServiceUnavailable))
+		return
+	}
 	if err := h.db.Ping(request.Context()); err != nil {
 		h.logger.Warn("database readiness check failed", "request_id", common.GetRequestID(request), "error", err)
 		writeAPIError(writer, request, common.NewAPIError("INTERNAL_ERROR", "database unavailable", http.StatusServiceUnavailable))

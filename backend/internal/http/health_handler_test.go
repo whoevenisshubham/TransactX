@@ -129,3 +129,17 @@ func TestReadyzReadinessEndpointWithoutDB(t *testing.T) {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusServiceUnavailable)
 	}
 }
+
+func TestDatabaseHealthWithoutDBReturnsServiceUnavailable(t *testing.T) {
+	manager, err := auth.NewJWTManager(strings.Repeat("h", 32), "health-test", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := NewHandler(nil, nil, nil, manager)
+	request := httptest.NewRequest(http.MethodGet, "/health/db", nil)
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusServiceUnavailable)
+	}
+}

@@ -276,12 +276,9 @@ List endpoints enforce bounded queries with deterministic ordering:
 - Unit and HTTP handler test suites validating lifecycle, mismatch preservation,
   determinism, bounded pagination, and authorization.
 
-### Future scope (M3-6+)
+### Implemented follow-on capabilities
 
-The following capabilities are reserved for later milestones and are **not**
-part of M3-5:
-- **M3-6**: Integrity Engine (verifiable proofs, consistency auditing across intervals)
-- **M3-7**: Benchmark Harness (high-volume performance profiling)
-- **M3-8**: Corruption Fixture (controlled injection of ledger anomalies for detection testing)
-- **M3-9**: Merkle Visualization (interactive tree exploration in Network Console)
-- **M3-10**: Automated Scheduled Reconciliation (continuous background cron orchestration)
+Following M3-5, subsequent milestones implemented:
+- **Integrity engine**: cryptographic ledger/state checks (`integrity.go`, `financial_integrity.go`, `integrity_coordinator.go`).
+- **Benchmark harness & corruption fixtures**: `benchmark_test.go` and controlled test fixture injection (`http/corruption_fixture_handler.go`).
+- **Operations Console views**: interactive Merkle verification and reconciliation workspaces under `frontend/src/features/operations/`.
