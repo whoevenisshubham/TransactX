@@ -11,7 +11,7 @@ Status legend: `[x]` Implemented and verified | `[~]` Partially completed | `[!]
 
 | Workstream | Baseline (`0b9e4fb`, `467adde`, `ae01110`) | Overhaul Executed on `chore/repository-professionalisation` | Verification Status |
 |---|---|---|---|
-| Frontend source audit & fixes | Deleted 5 unused files in `src/public/`, removed 12 divider lines in `main.tsx` | Removed dead `theme.tsx`, `ArchitectureTopologyDiagram.tsx`, `@tanstack/react-query` (`index` chunk `-25 kB`); fixed `SpotlightCard`, `AnimatedCounter`, `CommandPalette`, `BlueprintExplorerModal`, `MerkleView` keyboard selection, `WorkspaceShell` `workspace` prop, `HealthObservationCard` pure render, `exhaustive-deps`, `set-state-in-effect`, and typed ops contracts (`e4a191b`, PR #34 follow-ups) | Verified (`oxlint` `0` err / `38` WAI-ARIA `prefer-tag-over-role`, `tsc -b`, `135/135`, `160/160` Playwright, `3/3` offline-shell) |
+| Frontend source audit & fixes | Deleted 5 unused files in `src/public/`, removed 12 divider lines in `main.tsx` | Removed dead `theme.tsx`, `ArchitectureTopologyDiagram.tsx`, `@tanstack/react-query` (`index` chunk `-25 kB`); fixed `SpotlightCard`, `AnimatedCounter`, `CommandPalette`, `BlueprintExplorerModal`, `MerkleView` keyboard selection, `WorkspaceShell` `workspace` prop, `HealthObservationCard` pure render, `useResource` stale-key/superseded-loader guards, `exhaustive-deps`, `set-state-in-effect`, and typed ops contracts (`e4a191b`, PR #34 follow-ups) | Verified (`oxlint` `0` err / `38` WAI-ARIA `prefer-tag-over-role`, `tsc -b`, `137/137`, `160/160` Playwright, `3/3` offline-shell) |
 | Frontend lint/format tooling | Added `typecheck` alias; ESLint failed due to TS 7.0 peer dep | Configured `oxlint@^1.96.0` + `prettier@^3.10.1` across 105 TS/TSX files, triaged all 113 warnings down to 38 justified WAI-ARIA `prefer-tag-over-role` notices, enforced in `release-validation.yml` | Verified (`0` errors, Prettier clean) |
 | Frontend dependency audit | Uninstalled `@radix-ui/react-dropdown-menu` | Inventoried all 15 runtime + 16 dev deps (`dependency-inventory.md`), dropped unused `@tanstack/react-query`, moved Vite/TS tooling to `devDependencies` (`e4a191b`) | Verified (`npm run build`, `npm test`) |
 | Backend Go audit | Ran `go vet ./...`, `go test ./...`, `govulncheck ./...` | Wired bank service tokens, fixed worker/chaos races, `projections` `GetEvent` error backoff/non-stall, `telemetry` `GetTrace` fail-closed partial/corrupt-JSON protection, UTF-8 truncation, `MaxBytesReader`, `mime.ParseMediaType`, adapter deduplication, `gofmt -l` `0` + `.gitattributes` LF rule & CI gate (`e4410aa`, PR #34 follow-ups) | Verified (`go test ./...`, `-race`, `go vet`, `gofmt -l`, `govulncheck`) |
@@ -57,7 +57,7 @@ Status legend: `[x]` Implemented and verified | `[~]` Partially completed | `[!]
 - [x] Dependencies audited (`docs/repository-professionalisation/dependency-inventory.md`; unused `@tanstack/react-query` dropped in `e4a191b`)
 - [x] Genuine frontend fixes implemented (`e4a191b`)
 - [x] Existing functionality preserved (zero financial state-machine or offline store invariants relaxed)
-- [x] Regression tests passed (`135/135` Node `--test` + `verify-money.mjs` + Vite build `1.40s`)
+- [x] Regression tests passed (`137/137` Node `--test` + `verify-money.mjs` + Vite build `1.52s`)
 
 ### C. Frontend developer tooling
 - [x] Real linting implemented (`frontend/.oxlintrc.json`, `oxlint@^1.96.0` chosen due to `typescript-eslint@8.74` rejecting `typescript@7.0.2`)
@@ -224,26 +224,26 @@ Status legend: `[x]` Implemented and verified | `[~]` Partially completed | `[!]
 - [x] Dependency management reviewed (`dependency-inventory.md` + `govulncheck`)
 - [x] Repository metadata reviewed (description, homepage `https://transactx-frontend.vercel.app`, 8 topics verified)
 - [x] Badge accuracy verified (`README.md` CI workflow badges target `release-validation.yml` & `auth-provider-postgres.yml` on `feat/uiux-redesign`)
-- [x] Final PR diff inspected (`PR #34`: `chore/repository-professionalisation` -> `feat/uiux-redesign`, `215` files inspected cleanly at `b801e1b`, plus follow-up CodeRabbit Minor fixes)
+- [x] Final PR diff inspected (`PR #34`: `chore/repository-professionalisation` -> `feat/uiux-redesign`, cleanly reviewed across CodeRabbit & CI)
 
 ### O. Final verification
-- [x] Frontend lint passed (`npm run lint` -> `0 errors`, `38` intentional WAI-ARIA `prefer-tag-over-role` warnings across `153` files)
+- [x] Frontend lint passed (`npm run lint` -> `0 errors`, `38` intentional WAI-ARIA `prefer-tag-over-role` warnings across `154` files)
 - [x] Frontend typecheck passed (`npm run typecheck` -> `tsc -b --pretty false`, `0` errors)
 - [x] Frontend formatting check passed (`npm run format:check` -> `All matched files use Prettier code style!`)
-- [x] Frontend unit tests passed (`npm test` -> `135/135` passed via `node --import tsx --test`)
+- [x] Frontend unit tests passed (`npm test` -> `137/137` passed via `node --import tsx --test`)
 - [x] Money tests passed (`npm run test:money` -> exited `0`)
 - [x] Frontend build passed (`npm run build` -> Vite built cleanly)
-- [x] Playwright suite passed (`npx playwright test --workers=2` -> `160/160` passed in `6.9m`)
+- [x] Playwright suite passed (`npx playwright test --workers=2` -> `160/160` passed in `8.0m`)
 - [x] Axe checks passed (verified inside Playwright fixture suite across 14 axe-core specs)
-- [x] Offline-shell suite passed (`npm run test:browser:offline-shell` -> `3/3` passed in `13.4s`)
+- [x] Offline-shell suite passed (`npm run test:browser:offline-shell` -> `3/3` passed in `15.1s`)
 - [x] Backend tests passed (`go test ./...` -> all packages exited `0`)
 - [x] Backend race tests run or limitation documented (`go test -race -count=1 ./...` -> all packages exited `0`)
 - [x] Go vet passed (`go vet ./...` -> exited `0`)
 - [x] Static analysis run or limitation documented (`oxlint`, `tsc -b`, `go vet`, `gofmt -l` -> `0` errors)
 - [x] Vulnerability scan completed or limitations documented (`govulncheck ./...` -> `No vulnerabilities found.`)
-- [x] Secret scan completed (`788` tracked files scanned -> `0` hits)
+- [x] Secret scan completed (`818` tracked files scanned -> `0` hits; documentation-only `_vercel_share` text note in checklist)
 - [x] Markdown links verified (`130` relative links across `10` docs -> `0` missing)
 - [x] Mermaid diagrams verified (`8` `.mmd` + `8` `.svg` including re-rendered `offline-replay.svg`, `payment-flow.svg`, `recovery-flow.svg`)
 - [x] Images verified (`16` live Preview PNGs inspected with `read_file`)
 - [x] Git diff checked (`git diff --check` exited `0`)
-- [x] Final PR checks passed (Verified `backend`, `frontend`, `disposable-postgres`, `Vercel Preview Comments`, and `CodeRabbit` all `success` at `b801e1b`; follow-up Minor-fix commit CI re-verified after push)
+- [x] Final PR checks passed (Re-verified `backend`, `frontend`, `disposable-postgres`, `Vercel Preview Comments`, and `CodeRabbit` all `success` on final PR #34 HEAD)

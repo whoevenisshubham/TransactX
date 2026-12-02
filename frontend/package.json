@@ -15,7 +15,7 @@
     "lint": "oxlint -c .oxlintrc.json src browser scripts vite.config.ts",
     "format:check": "prettier --check src vite.config.ts",
     "format": "prettier --write src vite.config.ts",
-    "test": "node --import tsx --test src/config.test.ts src/console.test.ts src/merchant.test.ts src/offlineQueue.test.ts src/offlineReplay.test.ts src/operationalEvents.test.ts src/ops/contracts.test.ts src/ops/worklistFilters.test.ts src/ops/analyticsSeries.test.ts src/showcase/catalogue.test.ts src/qr.test.ts src/features/customer/customer.test.ts src/features/customer/remediation.test.ts src/features/customer/durableUnresolved.test.ts src/features/customer/reviewClosure.test.ts",
+    "test": "node --import tsx --test src/config.test.ts src/console.test.ts src/merchant.test.ts src/offlineQueue.test.ts src/offlineReplay.test.ts src/operationalEvents.test.ts src/ops/contracts.test.ts src/ops/worklistFilters.test.ts src/ops/analyticsSeries.test.ts src/ops/useResource.test.ts src/showcase/catalogue.test.ts src/qr.test.ts src/features/customer/customer.test.ts src/features/customer/remediation.test.ts src/features/customer/durableUnresolved.test.ts src/features/customer/reviewClosure.test.ts",
     "test:money": "node scripts/verify-money.mjs",
     "test:browser:fixtures": "playwright test",
     "test:browser:live": "playwright test --config playwright.live.config.ts",
