@@ -48,6 +48,10 @@ type Acquirer interface {
 	Acquire(context.Context) (release func(), err error)
 }
 
+type passiveReadinessChecker interface {
+	IsReady() bool
+}
+
 type Gateway struct {
 	upstream           http.Handler
 	services           Acquirer
@@ -89,16 +93,20 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/readyz" && r.Method == http.MethodGet {
-		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-		defer cancel()
-		release, err := g.services.Acquire(ctx)
-		if err != nil {
-			failure(w, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Services initializing or unavailable.")
+		if !g.all.Allow(time.Now()) {
+			failure(w, 429, "RATE_LIMITED", "Demo request limit reached. Retry later.")
 			return
 		}
-		defer release()
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"gateway":"ready","status":"ok"}`))
+		if checker, ok := g.services.(passiveReadinessChecker); ok {
+			if !checker.IsReady() {
+				failure(w, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Services dormant or initializing.")
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"gateway":"ready","status":"ok"}`))
+			return
+		}
+		failure(w, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Services dormant or initializing.")
 		return
 	}
 	if !strings.HasPrefix(r.URL.Path, "/api/") {

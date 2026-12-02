@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -96,6 +99,107 @@ func newConfiguredBankClient(endpoint, token string) (*bank.HTTPClient, error) {
 	return client, nil
 }
 
+func resolveExecutionEndpointToken(bankCode, endpointURL, trustedBankURL, token string) (string, error) {
+	if token == "" {
+		return "", nil
+	}
+	trustedOrigin, err := normalizeOrigin(trustedBankURL)
+	if err != nil {
+		return "", fmt.Errorf("cannot verify trusted origin for %s: %w", bankCode, err)
+	}
+	overrideOrigin, err := normalizeOrigin(endpointURL)
+	if err != nil {
+		return "", fmt.Errorf("invalid override endpoint %q for %s: %w", endpointURL, bankCode, err)
+	}
+	if overrideOrigin != trustedOrigin {
+		return "", fmt.Errorf("execution target endpoint %q for %s is outside trusted bank origin %q", endpointURL, bankCode, trustedOrigin)
+	}
+	return token, nil
+}
+
+func normalizeOrigin(raw string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme == "" || u.Hostname() == "" {
+		return "", fmt.Errorf("invalid URL %q", raw)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	if port == "" {
+		switch scheme {
+		case "http":
+			port = "80"
+		case "https":
+			port = "443"
+		}
+	}
+	return scheme + "://" + net.JoinHostPort(host, port), nil
+}
+
+func configureOverrideAdapter(
+	roleLabel string,
+	candidateID string,
+	bankCode string,
+	endpointURL string,
+	trustedBankURL string,
+	token string,
+	fallback bank.BankAdapter,
+) (bank.BankAdapter, error) {
+	if endpointURL == "" {
+		return fallback, nil
+	}
+	scopedToken, err := resolveExecutionEndpointToken(bankCode, endpointURL, trustedBankURL, token)
+	if err != nil {
+		return nil, fmt.Errorf("configure %s adapter for %s: %w", roleLabel, candidateID, err)
+	}
+	client, err := newConfiguredBankClient(endpointURL, scopedToken)
+	if err != nil {
+		return nil, fmt.Errorf("configure %s adapter for %s: %w", roleLabel, candidateID, err)
+	}
+	return client, nil
+}
+
+func buildExecutionTargetAdapters(
+	targetCfg config.ExecutionTargetConfig,
+	bankURLs map[string]string,
+	bankTokens map[string]string,
+	defaultSourceAdapter bank.BankAdapter,
+	defaultDestAdapter bank.BankAdapter,
+) (srcAdapter bank.BankAdapter, dstAdapter bank.BankAdapter, healthClient *bank.HTTPClient, err error) {
+	srcAdapter, err = configureOverrideAdapter(
+		"source",
+		targetCfg.CandidateID,
+		targetCfg.SourceBank,
+		targetCfg.SourceEndpoint,
+		bankURLs[targetCfg.SourceBank],
+		bankTokens[targetCfg.SourceBank],
+		defaultSourceAdapter,
+	)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	dstAdapter, err = configureOverrideAdapter(
+		"destination",
+		targetCfg.CandidateID,
+		targetCfg.DestinationBank,
+		targetCfg.DestinationEndpoint,
+		bankURLs[targetCfg.DestinationBank],
+		bankTokens[targetCfg.DestinationBank],
+		defaultDestAdapter,
+	)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if targetCfg.Endpoint != "" {
+		// Health targets probe /health only and must never receive participant service tokens.
+		healthClient, err = newConfiguredBankClient(targetCfg.Endpoint, "")
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("configure health target for %s: %w", targetCfg.ExecutionTargetID, err)
+		}
+	}
+	return srcAdapter, dstAdapter, healthClient, nil
+}
+
 // BuildEnvironmentWithPool builds the shared platform environment using an existing database connection pool.
 func BuildEnvironmentWithPool(ctx context.Context, cfg config.Config, db *pgxpool.Pool, logger *slog.Logger) (*Environment, error) {
 	if logger == nil {
@@ -129,6 +233,10 @@ func BuildEnvironmentWithPool(ctx context.Context, cfg config.Config, db *pgxpoo
 	bankTokens := map[string]string{
 		cfg.BankACode: cfg.BankAServiceToken,
 		cfg.BankBCode: cfg.BankBServiceToken,
+	}
+	bankURLs := map[string]string{
+		cfg.BankACode: cfg.BankAURL,
+		cfg.BankBCode: cfg.BankBURL,
 	}
 
 	configureBank := func(bankURL, code, token string) error {
@@ -165,27 +273,17 @@ func BuildEnvironmentWithPool(ctx context.Context, cfg config.Config, db *pgxpoo
 		if !srcOK || !dstOK {
 			return nil, fmt.Errorf("execution target bank not found: %s -> %s", targetCfg.SourceBank, targetCfg.DestinationBank)
 		}
-		srcAdapter := adapters[srcID]
-		if targetCfg.SourceEndpoint != "" {
-			var err error
-			srcAdapter, err = newConfiguredBankClient(targetCfg.SourceEndpoint, bankTokens[targetCfg.SourceBank])
-			if err != nil {
-				return nil, fmt.Errorf("configure source adapter for %s: %w", targetCfg.CandidateID, err)
-			}
+		srcAdapter, dstAdapter, endpointAdapter, err := buildExecutionTargetAdapters(
+			targetCfg,
+			bankURLs,
+			bankTokens,
+			adapters[srcID],
+			adapters[dstID],
+		)
+		if err != nil {
+			return nil, err
 		}
-		dstAdapter := adapters[dstID]
-		if targetCfg.DestinationEndpoint != "" {
-			var err error
-			dstAdapter, err = newConfiguredBankClient(targetCfg.DestinationEndpoint, bankTokens[targetCfg.DestinationBank])
-			if err != nil {
-				return nil, fmt.Errorf("configure destination adapter for %s: %w", targetCfg.CandidateID, err)
-			}
-		}
-		if targetCfg.Endpoint != "" {
-			endpointAdapter, err := newConfiguredBankClient(targetCfg.Endpoint, bankTokens[targetCfg.SourceBank])
-			if err != nil {
-				return nil, fmt.Errorf("configure health target for %s: %w", targetCfg.ExecutionTargetID, err)
-			}
+		if endpointAdapter != nil {
 			healthTargets[targetCfg.ExecutionTargetID] = chaos.NewChaosAdapter(targetCfg.ExecutionTargetID, endpointAdapter, chaosController)
 		}
 		key := payments.RouteKey{SourceBankID: srcID, DestinationBankID: dstID}

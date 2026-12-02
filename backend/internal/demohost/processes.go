@@ -45,6 +45,20 @@ func NewProcesses(ctx context.Context, bin string, services []Service, idle time
 	return &Processes{ctx: ctx, bin: bin, services: services, idle: idle, log: logger, grace: 6 * time.Second}
 }
 
+func (p *Processes) IsReady() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.ctx.Err() != nil || p.current == nil || p.current.stopping || p.current.err != nil {
+		return false
+	}
+	select {
+	case <-p.current.ready:
+		return p.current.err == nil
+	default:
+		return false
+	}
+}
+
 func (p *Processes) Acquire(ctx context.Context) (func(), error) {
 	p.mu.Lock()
 	if p.ctx.Err() != nil {
