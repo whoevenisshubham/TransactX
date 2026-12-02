@@ -158,29 +158,55 @@ try {
     Release-SupervisorOwnershipFiles -LockFile $lock10 -OwnerPid $PID -OwnerToken "fresh-token" -PidFile $pid10 | Out-Null
 
     # 11. Major C: Invoke-SupervisedServiceStep retains live process reference when stop fails,
-    # refuses duplicate launch while original is alive, and clears reference on retry success.
+    # refuses duplicate launch while original is alive, clears reference on retry success, and catches exited-wrapper orphans.
     $svcProc = Start-Process powershell.exe -ArgumentList "-NoProfile", "-Command", "Start-Sleep -Seconds 20" -PassThru -WindowStyle Hidden
     $relaunchCount = 0
     $runningMap = @{ "api" = $svcProc }
     $descMap = @{ "api" = @() }
+    $rootMeta = @{ "api" = [pscustomobject]@{ Pid = [int]$svcProc.Id; CreatedTicks = (Get-ProcessCreationTicks -ProcessId $svcProc.Id) } }
     try {
         $failStopHook = { param($rootId, $descIds) throw "simulated termination failure" }
-        $step1 = Invoke-SupervisedServiceStep -Key "api" -RunningProcs $runningMap -DescendantPids $descMap -StopRequested $true -StopTimeoutSeconds 0.5 -TerminateHook $failStopHook -StartServiceCallback { $relaunchCount++; $null }
+        $step1 = Invoke-SupervisedServiceStep -Key "api" -RunningProcs $runningMap -DescendantMeta $descMap -RootMeta $rootMeta -StopRequested $true -StopTimeoutSeconds 0.5 -TerminateHook $failStopHook -StartServiceCallback { $relaunchCount++; $null }
         Assert-True ($step1 -eq "stop_failed_retained") "Failed termination must return stop_failed_retained, got $step1"
         Assert-True ($null -ne $runningMap["api"] -and $runningMap["api"].Id -eq $svcProc.Id) "Failed termination must retain live process reference"
 
         # Removing stop flag while original process is still alive must NOT spawn a replacement
-        $step2 = Invoke-SupervisedServiceStep -Key "api" -RunningProcs $runningMap -DescendantPids $descMap -StopRequested $false -StartServiceCallback { $relaunchCount++; $null }
+        $step2 = Invoke-SupervisedServiceStep -Key "api" -RunningProcs $runningMap -DescendantMeta $descMap -RootMeta $rootMeta -StopRequested $false -StartServiceCallback { $relaunchCount++; $null }
         Assert-True ($step2 -eq "running" -and $relaunchCount -eq 0) "Supervisor must not relaunch while original process is still alive"
 
         # Retry stop without failing hook succeeds and clears reference
-        $step3 = Invoke-SupervisedServiceStep -Key "api" -RunningProcs $runningMap -DescendantPids $descMap -StopRequested $true -StopTimeoutSeconds 5 -StartServiceCallback { $relaunchCount++; $null }
+        $step3 = Invoke-SupervisedServiceStep -Key "api" -RunningProcs $runningMap -DescendantMeta $descMap -RootMeta $rootMeta -StopRequested $true -StopTimeoutSeconds 5 -StartServiceCallback { $relaunchCount++; $null }
         Assert-True ($step3 -eq "stopped") "Retry stop should succeed and return stopped, got $step3"
         Assert-True ($null -eq $runningMap["api"]) "Successful stop must clear runningProcs reference"
     } finally {
         if ($svcProc -and (-not $svcProc.HasExited)) {
             Stop-Process -Id $svcProc.Id -Force -ErrorAction SilentlyContinue
         }
+    }
+
+    # Verify Invoke-SupervisedServiceStep catches orphaned descendant after wrapper exits between loop ticks
+    $wrapOrphanFile = Join-Path $tempDir "step11-orphan.pid"
+    $escWrapOrphanFile = $wrapOrphanFile -replace "'", "''"
+    $wrap11Cmd = "`$c = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 25' -PassThru -WindowStyle Hidden; `$c.Id | Set-Content '$escWrapOrphanFile'; exit 0"
+    $wrap11Proc = Start-Process powershell.exe -ArgumentList "-NoProfile", "-Command", $wrap11Cmd -PassThru -WindowStyle Hidden
+    $wrap11Ticks = Get-ProcessCreationTicks -ProcessId $wrap11Proc.Id
+    Assert-True ($wrap11Proc.WaitForExit(5000)) "Step 11 wrapper process did not exit within 5 seconds"
+    $wrapDeadline = [datetime]::UtcNow.AddSeconds(5)
+    while ((-not (Test-Path $wrapOrphanFile)) -and ([datetime]::UtcNow -lt $wrapDeadline)) {
+        Start-Sleep -Milliseconds 50
+    }
+    Assert-True (Test-Path $wrapOrphanFile) "Step 11 wrapper did not record child PID"
+    [int]$wrapOrphanPid = [int]((Get-Content $wrapOrphanFile -Raw).Trim())
+    try {
+        $wrapRunning = @{ "worker" = $wrap11Proc }
+        $wrapDesc = @{ "worker" = @() }
+        $wrapRoot = @{ "worker" = [pscustomobject]@{ Pid = [int]$wrap11Proc.Id; CreatedTicks = $wrap11Ticks } }
+        $wrapRelaunch = 0
+        $wrapStep = Invoke-SupervisedServiceStep -Key "worker" -RunningProcs $wrapRunning -DescendantMeta $wrapDesc -RootMeta $wrapRoot -StopRequested $false -StartServiceCallback { $wrapRelaunch++; $null }
+        Assert-True ($wrapStep -eq "running" -and $wrapRelaunch -eq 0) "Exited wrapper with live descendant must remain running without relaunch (got $wrapStep, relaunch=$wrapRelaunch)"
+        Assert-True ((@($wrapDesc["worker"] | Where-Object { $_.Pid -eq $wrapOrphanPid }).Count) -ge 1) "Orphaned descendant must be recorded in DescendantMeta"
+    } finally {
+        Stop-ProcessTreeAndVerify -ProcessId $wrap11Proc.Id -KnownDescendantPids @($wrapOrphanPid) -TimeoutSeconds 5 | Out-Null
     }
 
     # 12. Major D: Dead supervisor with live children in staging-pids.json:
@@ -231,7 +257,7 @@ try {
     $escapedOrphanPidFile = $orphanPidFile -replace "'", "''"
     $wrapperCmd = "`$c = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 25' -PassThru -WindowStyle Hidden; `$c.Id | Set-Content '$escapedOrphanPidFile'; exit 0"
     $wrapperProc = Start-Process powershell.exe -ArgumentList "-NoProfile", "-Command", $wrapperCmd -PassThru -WindowStyle Hidden
-    $wrapperProc.WaitForExit(5000) | Out-Null
+    Assert-True ($wrapperProc.WaitForExit(5000)) "Wrapper process did not exit within 5 seconds"
     $waitDeadline = [datetime]::UtcNow.AddSeconds(5)
     while ((-not (Test-Path $orphanPidFile)) -and ([datetime]::UtcNow -lt $waitDeadline)) {
         Start-Sleep -Milliseconds 50
@@ -291,7 +317,7 @@ try {
     }
 
     # 15. Mutex-serialized concurrent stale-lock reclamation: two parallel processes race Acquire-SupervisorLock;
-    # strictly one acquires and the second is blocked cleanly without deleting the winner's new lock.
+    # strictly one acquires and the second is blocked cleanly with exact active-lock error.
     $raceDir = Join-Path $tempDir "mutex-race"
     New-Item -ItemType Directory -Force -Path $raceDir | Out-Null
     $raceLock = Join-Path $raceDir "supervisor.lock"
@@ -302,22 +328,40 @@ try {
     $racePidEsc = $racePid -replace "'", "''"
     $out1 = Join-Path $raceDir "racer1.txt"
     $out2 = Join-Path $raceDir "racer2.txt"
+    $out1Esc = $out1 -replace "'", "''"
+    $out2Esc = $out2 -replace "'", "''"
     $racerScript = {
         param($tok, $outPath)
-        ". '$ackLibEsc'; try { Acquire-SupervisorLock -LockFile '$raceLockEsc' -PidFile '$racePidEsc' -OwnerPid `$PID -OwnerToken '$tok' | Out-Null; 'WON' | Set-Content '$outPath'; Start-Sleep -Seconds 3 } catch { 'LOST' | Set-Content '$outPath' }"
+        $body = @"
+. '$ackLibEsc'
+try {
+    Acquire-SupervisorLock -LockFile '$raceLockEsc' -PidFile '$racePidEsc' -OwnerPid `$PID -OwnerToken '$tok' | Out-Null
+    'WON' | Set-Content '$outPath'
+    `$dl = [datetime]::UtcNow.AddSeconds(12)
+    while ((-not ((Test-Path '$out1Esc') -and (Test-Path '$out2Esc'))) -and ([datetime]::UtcNow -lt `$dl)) {
+        Start-Sleep -Milliseconds 50
     }
-    $c1 = (& $racerScript "racer-1" ($out1 -replace "'", "''"))
-    $c2 = (& $racerScript "racer-2" ($out2 -replace "'", "''"))
-    $p1 = Start-Process powershell.exe -ArgumentList "-NoProfile", "-Command", $c1 -PassThru -WindowStyle Hidden
-    $p2 = Start-Process powershell.exe -ArgumentList "-NoProfile", "-Command", $c2 -PassThru -WindowStyle Hidden
+} catch {
+    ('LOST:' + `$_.Exception.Message) | Set-Content '$outPath'
+}
+"@
+        [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($body))
+    }
+    $enc1 = (& $racerScript "racer-1" $out1Esc)
+    $enc2 = (& $racerScript "racer-2" $out2Esc)
+    $p1 = Start-Process powershell.exe -ArgumentList "-NoProfile", "-EncodedCommand", $enc1 -PassThru -WindowStyle Hidden
+    $p2 = Start-Process powershell.exe -ArgumentList "-NoProfile", "-EncodedCommand", $enc2 -PassThru -WindowStyle Hidden
     try {
-        $p1.WaitForExit(10000) | Out-Null
-        $p2.WaitForExit(10000) | Out-Null
+        Assert-True ($p1.WaitForExit(20000)) "Racer 1 did not finish within 20 seconds"
+        Assert-True ($p2.WaitForExit(20000)) "Racer 2 did not finish within 20 seconds"
+        Assert-True (Test-Path $out1) "Racer 1 did not produce result file"
+        Assert-True (Test-Path $out2) "Racer 2 did not produce result file"
         $res1 = (Get-Content $out1 -Raw).Trim()
         $res2 = (Get-Content $out2 -Raw).Trim()
-        $wins = @($res1, $res2 | Where-Object { $_ -eq "WON" }).Count
-        $losses = @($res1, $res2 | Where-Object { $_ -eq "LOST" }).Count
-        Assert-True ($wins -eq 1 -and $losses -eq 1) "Concurrent stale-lock race must produce exactly 1 winner and 1 loser (got r1=$res1, r2=$res2)"
+        $winners = @($res1, $res2 | Where-Object { $_ -eq "WON" })
+        $losers = @($res1, $res2 | Where-Object { $_ -match "^LOST:" })
+        Assert-True ($winners.Count -eq 1 -and $losers.Count -eq 1) "Concurrent stale-lock race must produce exactly 1 winner and 1 loser (got r1=$res1, r2=$res2)"
+        Assert-True ($losers[0] -match "already held by active PID") "Loser must fail specifically on active lock contention, got: $($losers[0])"
     } finally {
         foreach ($rp in @($p1, $p2)) {
             if ($rp -and (-not $rp.HasExited)) {
@@ -326,7 +370,50 @@ try {
         }
     }
 
-    Write-Host "start-local-staging lock, ownership, child-tracking, and acknowledgement regression tests passed (15/15)."
+    # 16. Pending launcher cancellation: stop requests mark active launcher cancelled,
+    # block subsequent Claim-SupervisorLockOwnership, and respect live launcher lifetime during cleanup.
+    $cancelDir = Join-Path $tempDir "pending-cancel"
+    $cancelLogs = Join-Path $cancelDir "logs"
+    New-Item -ItemType Directory -Force -Path $cancelLogs | Out-Null
+    $cLock = Join-Path $cancelDir "supervisor.lock"
+    $cPid = Join-Path $cancelDir "supervisor.pid"
+    $cStop = Join-Path $cancelDir "supervisor.stop"
+    $cStaging = Join-Path $cancelDir "staging-pids.json"
+    $dummyLauncher = Start-Process powershell.exe -ArgumentList "-NoProfile", "-Command", "Start-Sleep -Seconds 20" -PassThru -WindowStyle Hidden
+    try {
+        $tok16 = Acquire-SupervisorLock -LockFile $cLock -PidFile $cPid -OwnerPid $dummyLauncher.Id -OwnerToken "gen-16" -Role "launcher" -StagingPidsFile $cStaging
+        Assert-True ($tok16 -eq "gen-16") "Expected pending launcher lock token gen-16"
+
+        $cancelledInfo = Request-SupervisorGenerationCancellation -LockFile $cLock -StopFile $cStop
+        Assert-True ($null -ne $cancelledInfo -and $cancelledInfo.Token -eq "gen-16") "Cancellation must return pending launcher lock info"
+        $lockAfterCancel = Read-SupervisorLockInfo -LockFile $cLock
+        Assert-True ($lockAfterCancel -and $lockAfterCancel.Cancelled) "Lock info must have Cancelled=true after cancellation"
+        Assert-True (Test-Path $cStop) "Stop sentinel file must exist after cancellation"
+
+        $claimRejected = $false
+        try {
+            Claim-SupervisorLockOwnership -LockFile $cLock -PidFile $cPid -OwnerPid $PID -ExpectedToken "gen-16" -StagingPidsFile $cStaging | Out-Null
+        } catch {
+            $claimRejected = ($_.Exception.Message -match "cancelled by stop-local-staging")
+        }
+        Assert-True $claimRejected "Claim-SupervisorLockOwnership must reject cancelled generation"
+
+        $cleanupWhileLauncherLive = Complete-StopScriptOwnershipCleanup -LockFile $cLock -StoppedToken "gen-16" -PidFile $cPid -StopFile $cStop -StagingPidsFile $cStaging -LogsDir $cancelLogs
+        Assert-True (-not $cleanupWhileLauncherLive) "Cleanup must return false while pending cancelled launcher is still live"
+        Assert-True (Test-Path $cLock) "Cleanup must not delete lock while pending cancelled launcher is still live"
+
+        Stop-Process -Id $dummyLauncher.Id -Force -ErrorAction SilentlyContinue
+        $dummyLauncher.WaitForExit(3000) | Out-Null
+        $cleanupAfterExit = Complete-StopScriptOwnershipCleanup -LockFile $cLock -StoppedToken "gen-16" -PidFile $cPid -StopFile $cStop -StagingPidsFile $cStaging -LogsDir $cancelLogs
+        Assert-True $cleanupAfterExit "Cleanup must succeed once cancelled launcher exits"
+        Assert-True (-not (Test-Path $cLock)) "Lock file must be removed once cancelled launcher exits"
+    } finally {
+        if ($dummyLauncher -and (-not $dummyLauncher.HasExited)) {
+            Stop-Process -Id $dummyLauncher.Id -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    Write-Host "start-local-staging lock, ownership, child-tracking, and acknowledgement regression tests passed (16/16)."
 } finally {
     Remove-Item $tempDir -Recurse -Force -ErrorAction SilentlyContinue
 }

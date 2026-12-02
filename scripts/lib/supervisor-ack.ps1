@@ -31,12 +31,21 @@ function Wait-SupervisorPidAcknowledgement {
         [Parameter(Mandatory = $true)][System.Diagnostics.Process]$Process,
         [Parameter(Mandatory = $true)][string]$PidFile,
         [double]$TimeoutSeconds = 10,
-        [int]$PollMilliseconds = 250
+        [int]$PollMilliseconds = 250,
+        [string]$LockFile = "",
+        [string]$ExpectedToken = ""
     )
 
     $deadline = [datetime]::UtcNow.AddSeconds($TimeoutSeconds)
 
     while ($true) {
+        if ($LockFile -and $ExpectedToken) {
+            $lockNow = Read-SupervisorLockInfo -LockFile $LockFile
+            if ($lockNow -and $lockNow.Token -eq $ExpectedToken -and $lockNow.Cancelled) {
+                throw "Supervisor startup cancelled by stop-local-staging while awaiting acknowledgement."
+            }
+        }
+
         $observedPid = $null
         if (Test-Path $PidFile) {
             try {
@@ -78,6 +87,23 @@ function Wait-SupervisorPidAcknowledgement {
     }
 }
 
+function Get-ProcessCreationTicks {
+    param([int]$ProcessId)
+
+    if ($ProcessId -le 0) {
+        return [long]0
+    }
+    try {
+        $proc = Get-Process -Id $ProcessId -ErrorAction Stop
+        if ($proc.HasExited) {
+            return [long]0
+        }
+        return [long]$proc.StartTime.ToUniversalTime().Ticks
+    } catch {
+        return [long]0
+    }
+}
+
 function Test-LiveProcessId {
     param([int]$ProcessId)
 
@@ -88,8 +114,35 @@ function Test-LiveProcessId {
     return ($null -ne $proc -and (-not $proc.HasExited))
 }
 
+function Test-LiveProcessIdentity {
+    param(
+        [int]$ProcessId,
+        [long]$ExpectedCreatedTicks = 0
+    )
+
+    if ($ProcessId -le 0) {
+        return $false
+    }
+    try {
+        $proc = Get-Process -Id $ProcessId -ErrorAction Stop
+        if ($proc.HasExited) {
+            return $false
+        }
+        if ($ExpectedCreatedTicks -gt 0) {
+            $actualTicks = [long]$proc.StartTime.ToUniversalTime().Ticks
+            return ([math]::Abs($actualTicks - $ExpectedCreatedTicks) -le 10000000) # 1s tolerance across WMI/.NET conversion
+        }
+        return $true
+    } catch {
+        return $false
+    }
+}
+
 function Get-SupervisorMutexName {
-    param([Parameter(Mandatory = $true)][string]$LockFile)
+    param(
+        [Parameter(Mandatory = $true)][string]$LockFile,
+        [switch]$LocalFallback = $false
+    )
 
     $normalized = ([System.IO.Path]::GetFullPath($LockFile)).ToLowerInvariant()
     $sha = [System.Security.Cryptography.SHA256]::Create()
@@ -97,7 +150,8 @@ function Get-SupervisorMutexName {
         $bytes = [System.Text.Encoding]::UTF8.GetBytes($normalized)
         $hashBytes = $sha.ComputeHash($bytes)
         $hex = ([System.BitConverter]::ToString($hashBytes) -replace "-", "").Substring(0, 24)
-        return "Local\TransactXSupervisor_$hex"
+        $prefix = if ($LocalFallback) { "Local" } else { "Global" }
+        return "${prefix}\TransactXSupervisor_$hex"
     } finally {
         $sha.Dispose()
     }
@@ -111,7 +165,14 @@ function Invoke-WithSupervisorMutex {
     )
 
     $mutexName = Get-SupervisorMutexName -LockFile $LockFile
-    $mutex = New-Object System.Threading.Mutex($false, $mutexName)
+    $mutex = $null
+    try {
+        $mutex = New-Object System.Threading.Mutex($false, $mutexName)
+    } catch [System.UnauthorizedAccessException] {
+        $mutexName = Get-SupervisorMutexName -LockFile $LockFile -LocalFallback
+        $mutex = New-Object System.Threading.Mutex($false, $mutexName)
+    }
+
     $acquired = $false
     try {
         try {
@@ -131,66 +192,104 @@ function Invoke-WithSupervisorMutex {
     }
 }
 
+function ConvertTo-ProcessMetaEntry {
+    param($Item)
+
+    if ($null -eq $Item) {
+        return $null
+    }
+    if ($Item -is [int] -or $Item -is [long]) {
+        [int]$procId = [int]$Item
+        if ($procId -le 0) { return $null }
+        return [pscustomobject]@{
+            Pid          = $procId
+            CreatedTicks = (Get-ProcessCreationTicks -ProcessId $procId)
+        }
+    }
+    if ($Item.PSObject.Properties.Name -contains "Pid") {
+        [int]$procId = [int]$Item.Pid
+        [long]$ticks = if ($Item.PSObject.Properties.Name -contains "CreatedTicks") { [long]$Item.CreatedTicks } else { 0 }
+        if ($procId -le 0) { return $null }
+        return [pscustomobject]@{ Pid = $procId; CreatedTicks = $ticks }
+    }
+    if ($Item.PSObject.Properties.Name -contains "pid") {
+        [int]$procId = [int]$Item.pid
+        [long]$ticks = if ($Item.PSObject.Properties.Name -contains "createdTicks") { [long]$Item.createdTicks } else { 0 }
+        if ($procId -le 0) { return $null }
+        return [pscustomobject]@{ Pid = $procId; CreatedTicks = $ticks }
+    }
+    return $null
+}
+
 function Get-DescendantProcessIds {
     param(
-        [Parameter(Mandatory = $true)][int]$RootPid,
-        [int[]]$SeedPids = @()
+        [int]$RootPid = 0,
+        [long]$RootCreatedTicks = 0,
+        [object[]]$SeedEntries = @()
     )
 
-    if ($RootPid -le 0) {
-        return @()
-    }
-
     $allProcs = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Select-Object ProcessId, ParentProcessId, CreationDate)
-    if ($allProcs.Count -eq 0) {
-        return @($SeedPids | Where-Object { $_ -gt 0 -and $_ -ne $RootPid -and (Test-LiveProcessId -ProcessId $_) } | Select-Object -Unique)
-    }
-
     $procById = @{}
     $childrenByParent = @{}
     foreach ($proc in $allProcs) {
         [int]$cid = [int]$proc.ProcessId
         [int]$pidParent = [int]$proc.ParentProcessId
-        $procById[$cid] = $proc
+        $cTicks = if ($null -ne $proc.CreationDate) { [long]$proc.CreationDate.ToUniversalTime().Ticks } else { [long]0 }
+        $procById[$cid] = $cTicks
         if (-not $childrenByParent.ContainsKey($pidParent)) {
             $childrenByParent[$pidParent] = New-Object System.Collections.Generic.List[int]
         }
         $childrenByParent[$pidParent].Add($cid)
     }
 
-    $rootCreation = $null
-    if ($procById.ContainsKey($RootPid)) {
-        $rootCreation = $procById[$RootPid].CreationDate
-    }
-
-    $visited = New-Object "System.Collections.Generic.HashSet[int]"
+    $observed = @{} # int pid -> long CreatedTicks
     $queue = New-Object "System.Collections.Generic.Queue[int]"
-    $queue.Enqueue($RootPid)
 
-    foreach ($seed in $SeedPids) {
-        if ($seed -gt 0 -and $seed -ne $RootPid -and $procById.ContainsKey($seed) -and $visited.Add($seed)) {
-            $queue.Enqueue($seed)
+    # Validate RootPid identity before expanding from live/exited RootPid.
+    $rootIdentityValid = $true
+    if ($RootPid -gt 0 -and $procById.ContainsKey($RootPid)) {
+        $liveRootTicks = [long]$procById[$RootPid]
+        if ($RootCreatedTicks -gt 0 -and $liveRootTicks -gt 0 -and ([math]::Abs($liveRootTicks - $RootCreatedTicks) -gt 10000000)) {
+            # Root PID was recycled by the OS; never traverse unrelated process tree.
+            $rootIdentityValid = $false
+        } elseif ($RootCreatedTicks -le 0) {
+            $RootCreatedTicks = $liveRootTicks
         }
     }
 
-    $descendants = New-Object "System.Collections.Generic.List[int]"
-    foreach ($seed in $visited) {
-        $descendants.Add($seed)
+    if ($RootPid -gt 0 -and $rootIdentityValid) {
+        $queue.Enqueue($RootPid)
+    }
+
+    foreach ($rawSeed in $SeedEntries) {
+        $seed = ConvertTo-ProcessMetaEntry -Item $rawSeed
+        if ($null -eq $seed) { continue }
+        if ($seed.Pid -eq $RootPid) { continue }
+        if (-not $procById.ContainsKey($seed.Pid)) { continue }
+        $liveSeedTicks = [long]$procById[$seed.Pid]
+        if ($seed.CreatedTicks -gt 0 -and $liveSeedTicks -gt 0 -and ([math]::Abs($liveSeedTicks - $seed.CreatedTicks) -gt 10000000)) {
+            # Seed PID was recycled by the OS; skip unrelated process.
+            continue
+        }
+        if (-not $observed.ContainsKey($seed.Pid)) {
+            $observed[$seed.Pid] = $liveSeedTicks
+            $queue.Enqueue($seed.Pid)
+        }
     }
 
     while ($queue.Count -gt 0) {
         $curr = $queue.Dequeue()
+        $currTicks = if ($curr -eq $RootPid) { $RootCreatedTicks } elseif ($observed.ContainsKey($curr)) { [long]$observed[$curr] } else { [long]0 }
         if ($childrenByParent.ContainsKey($curr)) {
             foreach ($child in $childrenByParent[$curr]) {
-                if ($child -ne $RootPid) {
-                    if ($curr -eq $RootPid -and $null -ne $rootCreation -and $procById.ContainsKey($child)) {
-                        $childCreation = $procById[$child].CreationDate
-                        if ($null -ne $childCreation -and $childCreation -lt $rootCreation) {
-                            continue
-                        }
+                if ($child -ne $RootPid -and $procById.ContainsKey($child)) {
+                    $childTicks = [long]$procById[$child]
+                    if ($currTicks -gt 0 -and $childTicks -gt 0 -and ($childTicks + 10000000 -lt $currTicks)) {
+                        # Ignore unrelated processes created strictly before the tracked parent existed.
+                        continue
                     }
-                    if ($visited.Add($child)) {
-                        $descendants.Add($child)
+                    if (-not $observed.ContainsKey($child)) {
+                        $observed[$child] = $childTicks
                         $queue.Enqueue($child)
                     }
                 }
@@ -198,7 +297,14 @@ function Get-DescendantProcessIds {
         }
     }
 
-    return @($descendants)
+    $result = @()
+    foreach ($k in $observed.Keys) {
+        $result += [pscustomobject]@{
+            Pid          = [int]$k
+            CreatedTicks = [long]$observed[$k]
+        }
+    }
+    return @($result)
 }
 
 function Read-SupervisorLockInfo {
@@ -219,12 +325,16 @@ function Read-SupervisorLockInfo {
             $role = if ($parsed.PSObject.Properties.Name -contains "role" -and $parsed.role) { [string]$parsed.role } else { "supervisor" }
             $launcherPid = if ($parsed.PSObject.Properties.Name -contains "launcherPid") { [int]$parsed.launcherPid } else { 0 }
             $supervisorPid = if ($parsed.PSObject.Properties.Name -contains "supervisorPid") { [int]$parsed.supervisorPid } else { if ($role -eq "supervisor") { [int]$parsed.pid } else { 0 } }
+            $ownerCreatedTicks = if ($parsed.PSObject.Properties.Name -contains "createdTicks") { [long]$parsed.createdTicks } else { [long]0 }
+            $cancelled = if ($parsed.PSObject.Properties.Name -contains "cancelled") { [bool]$parsed.cancelled } else { $false }
             return [pscustomobject]@{
                 Pid           = [int]$parsed.pid
+                CreatedTicks  = $ownerCreatedTicks
                 Role          = $role
                 LauncherPid   = $launcherPid
                 SupervisorPid = $supervisorPid
                 Token         = [string]$parsed.token
+                Cancelled     = $cancelled
                 CreatedAt     = [string]$parsed.createdAt
             }
         } catch {
@@ -237,10 +347,12 @@ function Read-SupervisorLockInfo {
 
     return [pscustomobject]@{
         Pid           = 0
+        CreatedTicks  = [long]0
         Role          = "unknown"
         LauncherPid   = 0
         SupervisorPid = 0
         Token         = ""
+        Cancelled     = $false
         CreatedAt     = ""
     }
 }
@@ -252,7 +364,9 @@ function Write-SupervisorLockContent {
         [Parameter(Mandatory = $true)][string]$OwnerToken,
         [string]$Role = "supervisor",
         [int]$LauncherPid = 0,
-        [int]$SupervisorPid = 0
+        [int]$SupervisorPid = 0,
+        [long]$CreatedTicks = 0,
+        [bool]$Cancelled = $false
     )
 
     if ($SupervisorPid -eq 0 -and $Role -eq "supervisor") {
@@ -261,13 +375,18 @@ function Write-SupervisorLockContent {
     if ($LauncherPid -eq 0 -and $Role -eq "launcher") {
         $LauncherPid = $OwnerPid
     }
+    if ($CreatedTicks -le 0) {
+        $CreatedTicks = Get-ProcessCreationTicks -ProcessId $OwnerPid
+    }
 
     $payload = @{
         pid           = $OwnerPid
+        createdTicks  = $CreatedTicks
         role          = $Role
         launcherPid   = $LauncherPid
         supervisorPid = $SupervisorPid
         token         = $OwnerToken
+        cancelled     = $Cancelled
         createdAt     = [datetime]::UtcNow.ToString("o")
     } | ConvertTo-Json -Compress
     $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
@@ -277,26 +396,60 @@ function Write-SupervisorLockContent {
 
 function Stop-ProcessTreeAndVerify {
     param(
-        [Parameter(Mandatory = $true)][int]$ProcessId,
+        [int]$ProcessId = 0,
+        [long]$RootCreatedTicks = 0,
+        [object[]]$KnownDescendants = @(),
         [int[]]$KnownDescendantPids = @(),
         [double]$TimeoutSeconds = 5,
         [int]$PollMilliseconds = 100,
         [scriptblock]$TerminateHook = $null
     )
 
-    $descendants = @(Get-DescendantProcessIds -RootPid $ProcessId -SeedPids $KnownDescendantPids)
-    $targetPids = @($descendants + @($ProcessId) | Where-Object { $_ -gt 0 } | Select-Object -Unique)
-    $liveBefore = @($targetPids | Where-Object { Test-LiveProcessId -ProcessId $_ })
+    $seedEntries = @()
+    foreach ($d in $KnownDescendants) {
+        $entry = ConvertTo-ProcessMetaEntry -Item $d
+        if ($null -ne $entry) { $seedEntries += $entry }
+    }
+    foreach ($dp in $KnownDescendantPids) {
+        $entry = ConvertTo-ProcessMetaEntry -Item $dp
+        if ($null -ne $entry) { $seedEntries += $entry }
+    }
 
+    if ($ProcessId -gt 0 -and $RootCreatedTicks -le 0) {
+        $RootCreatedTicks = Get-ProcessCreationTicks -ProcessId $ProcessId
+    }
+
+    # Maintain cumulative watched PID -> CreatedTicks across all poll rounds so newly spotted grandchildren
+    # stay tracked even if their intermediate parent exits mid-poll.
+    $watched = @{}
+    if ($ProcessId -gt 0 -and (Test-LiveProcessIdentity -ProcessId $ProcessId -ExpectedCreatedTicks $RootCreatedTicks)) {
+        $watched[$ProcessId] = $RootCreatedTicks
+    }
+    foreach ($s in $seedEntries) {
+        if (Test-LiveProcessIdentity -ProcessId $s.Pid -ExpectedCreatedTicks $s.CreatedTicks) {
+            if (-not $watched.ContainsKey($s.Pid)) {
+                $watched[$s.Pid] = $s.CreatedTicks
+            }
+        }
+    }
+
+    $initialDescendants = @(Get-DescendantProcessIds -RootPid $ProcessId -RootCreatedTicks $RootCreatedTicks -SeedEntries $seedEntries)
+    foreach ($d in $initialDescendants) {
+        if (-not $watched.ContainsKey($d.Pid)) {
+            $watched[$d.Pid] = $d.CreatedTicks
+        }
+    }
+
+    $liveBefore = @($watched.Keys | Where-Object { Test-LiveProcessIdentity -ProcessId $_ -ExpectedCreatedTicks $watched[$_] })
     if ($liveBefore.Count -eq 0) {
         return $true
     }
 
     if ($null -ne $TerminateHook) {
-        & $TerminateHook $ProcessId $descendants | Out-Null
+        & $TerminateHook $ProcessId @($liveBefore) | Out-Null
     } else {
-        foreach ($targetPid in $targetPids) {
-            if (Test-LiveProcessId -ProcessId $targetPid) {
+        foreach ($targetPid in $liveBefore) {
+            if (Test-LiveProcessIdentity -ProcessId $targetPid -ExpectedCreatedTicks $watched[$targetPid]) {
                 & taskkill.exe /PID $targetPid /T /F 2>$null | Out-Null
             }
         }
@@ -304,22 +457,42 @@ function Stop-ProcessTreeAndVerify {
 
     $deadline = [datetime]::UtcNow.AddSeconds($TimeoutSeconds)
     while ([datetime]::UtcNow -lt $deadline) {
-        $expanded = @(Get-DescendantProcessIds -RootPid $ProcessId -SeedPids ($descendants + $KnownDescendantPids))
-        $allWatch = @($expanded + $targetPids | Where-Object { $_ -gt 0 } | Select-Object -Unique)
-        $stillAlive = @($allWatch | Where-Object { Test-LiveProcessId -ProcessId $_ })
+        $currentSeeds = @()
+        foreach ($k in $watched.Keys) {
+            $currentSeeds += [pscustomobject]@{ Pid = [int]$k; CreatedTicks = [long]$watched[$k] }
+        }
+        $expanded = @(Get-DescendantProcessIds -RootPid $ProcessId -RootCreatedTicks $RootCreatedTicks -SeedEntries $currentSeeds)
+        foreach ($d in $expanded) {
+            if (-not $watched.ContainsKey($d.Pid)) {
+                $watched[$d.Pid] = $d.CreatedTicks
+            }
+        }
+
+        $stillAlive = @($watched.Keys | Where-Object { Test-LiveProcessIdentity -ProcessId $_ -ExpectedCreatedTicks $watched[$_] })
         if ($stillAlive.Count -eq 0) {
             return $true
         }
         if ($null -eq $TerminateHook) {
             foreach ($alivePid in $stillAlive) {
-                Stop-Process -Id $alivePid -Force -ErrorAction SilentlyContinue
+                if (Test-LiveProcessIdentity -ProcessId $alivePid -ExpectedCreatedTicks $watched[$alivePid]) {
+                    Stop-Process -Id $alivePid -Force -ErrorAction SilentlyContinue
+                }
             }
         }
         Start-Sleep -Milliseconds $PollMilliseconds
     }
 
-    $finalWatch = @((Get-DescendantProcessIds -RootPid $ProcessId -SeedPids ($descendants + $KnownDescendantPids)) + $targetPids | Where-Object { $_ -gt 0 } | Select-Object -Unique)
-    $remaining = @($finalWatch | Where-Object { Test-LiveProcessId -ProcessId $_ })
+    $finalSeeds = @()
+    foreach ($k in $watched.Keys) {
+        $finalSeeds += [pscustomobject]@{ Pid = [int]$k; CreatedTicks = [long]$watched[$k] }
+    }
+    $finalExpanded = @(Get-DescendantProcessIds -RootPid $ProcessId -RootCreatedTicks $RootCreatedTicks -SeedEntries $finalSeeds)
+    foreach ($d in $finalExpanded) {
+        if (-not $watched.ContainsKey($d.Pid)) {
+            $watched[$d.Pid] = $d.CreatedTicks
+        }
+    }
+    $remaining = @($watched.Keys | Where-Object { Test-LiveProcessIdentity -ProcessId $_ -ExpectedCreatedTicks $watched[$_] })
     if ($remaining.Count -eq 0) {
         return $true
     }
@@ -327,97 +500,175 @@ function Stop-ProcessTreeAndVerify {
     throw "Process tree rooted at PID $ProcessId failed to terminate within $TimeoutSeconds seconds (remaining PID(s): $($remaining -join ', '))."
 }
 
-function Read-StagingPidsManifest {
+function Write-StagingManifestAtomic {
+    param(
+        [Parameter(Mandatory = $true)][string]$StagingPidsFile,
+        [string]$GenerationToken = "",
+        [hashtable]$Services = @{}
+    )
+
+    if ([string]::IsNullOrWhiteSpace($StagingPidsFile)) {
+        return
+    }
+
+    if ($Services.Count -eq 0) {
+        if (Test-Path $StagingPidsFile) {
+            Remove-Item $StagingPidsFile -Force -ErrorAction SilentlyContinue
+        }
+        return
+    }
+
+    $dir = Split-Path -Parent $StagingPidsFile
+    if ($dir) {
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    }
+
+    $serializedServices = [ordered]@{}
+    foreach ($key in $Services.Keys) {
+        $svc = $Services[$key]
+        $descArr = @()
+        if ($svc.Descendants) {
+            foreach ($d in @($svc.Descendants)) {
+                $descArr += @{
+                    pid          = [int]$d.Pid
+                    createdTicks = [long]$d.CreatedTicks
+                }
+            }
+        }
+        $serializedServices[$key] = @{
+            pid          = [int]$svc.Pid
+            createdTicks = [long]$svc.CreatedTicks
+            descendants  = $descArr
+        }
+    }
+
+    $doc = @{
+        schemaVersion = 2
+        generation    = $GenerationToken
+        updatedAt     = [datetime]::UtcNow.ToString("o")
+        services      = $serializedServices
+    }
+
+    $json = $doc | ConvertTo-Json -Depth 6
+    $tmpFile = "$StagingPidsFile.tmp.$([System.Guid]::NewGuid().ToString('N'))"
+    try {
+        [System.IO.File]::WriteAllText($tmpFile, $json, [System.Text.Encoding]::UTF8)
+        if (Test-Path $StagingPidsFile) {
+            [System.IO.File]::Replace($tmpFile, $StagingPidsFile, [NullString]::Value)
+        } else {
+            [System.IO.File]::Move($tmpFile, $StagingPidsFile)
+        }
+    } finally {
+        if (Test-Path $tmpFile) {
+            Remove-Item $tmpFile -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+function Read-StagingManifest {
     param([string]$StagingPidsFile)
 
-    $result = @{}
-    if ([string]::IsNullOrWhiteSpace($StagingPidsFile) -or (-not (Test-Path $StagingPidsFile))) {
-        return $result
+    $empty = [pscustomobject]@{
+        Generation = ""
+        Services   = @{}
     }
+    if ([string]::IsNullOrWhiteSpace($StagingPidsFile) -or (-not (Test-Path $StagingPidsFile))) {
+        return $empty
+    }
+
     try {
         $raw = Get-Content $StagingPidsFile -Raw -ErrorAction Stop
         if ([string]::IsNullOrWhiteSpace($raw)) {
-            return $result
+            return $empty
         }
         $parsed = $raw | ConvertFrom-Json -ErrorAction Stop
-        if ($parsed) {
-            foreach ($prop in $parsed.PSObject.Properties) {
-                [int]$parsedPid = 0
-                if ([int]::TryParse([string]$prop.Value, [ref]$parsedPid) -and $parsedPid -gt 0) {
-                    $result[$prop.Name] = $parsedPid
-                }
-            }
+        if (-not $parsed) {
+            return $empty
         }
-    } catch {
-        return @{}
-    }
-    return $result
-}
 
-function Read-StagingDescendantsManifest {
-    param([string]$DescendantsFile)
-
-    $result = @{}
-    if ([string]::IsNullOrWhiteSpace($DescendantsFile) -or (-not (Test-Path $DescendantsFile))) {
-        return $result
-    }
-    try {
-        $raw = Get-Content $DescendantsFile -Raw -ErrorAction Stop
-        if ([string]::IsNullOrWhiteSpace($raw)) {
-            return $result
-        }
-        $parsed = $raw | ConvertFrom-Json -ErrorAction Stop
-        if ($parsed) {
-            foreach ($prop in $parsed.PSObject.Properties) {
-                $pidList = @()
-                foreach ($v in @($prop.Value)) {
-                    [int]$pNum = 0
-                    if ([int]::TryParse([string]$v, [ref]$pNum) -and $pNum -gt 0) {
-                        $pidList += $pNum
+        $services = @{}
+        if ($parsed.PSObject.Properties.Name -contains "services") {
+            $gen = if ($parsed.PSObject.Properties.Name -contains "generation") { [string]$parsed.generation } else { "" }
+            if ($parsed.services) {
+                foreach ($prop in $parsed.services.PSObject.Properties) {
+                    $val = $prop.Value
+                    if (-not $val) { continue }
+                    [int]$pNum = if ($val.PSObject.Properties.Name -contains "pid") { [int]$val.pid } else { 0 }
+                    [long]$pTicks = if ($val.PSObject.Properties.Name -contains "createdTicks") { [long]$val.createdTicks } else { [long]0 }
+                    $descList = @()
+                    if ($val.PSObject.Properties.Name -contains "descendants" -and $val.descendants) {
+                        foreach ($d in @($val.descendants)) {
+                            $m = ConvertTo-ProcessMetaEntry -Item $d
+                            if ($null -ne $m) { $descList += $m }
+                        }
+                    }
+                    $services[$prop.Name] = [pscustomobject]@{
+                        Pid          = $pNum
+                        CreatedTicks = $pTicks
+                        Descendants  = @($descList)
                     }
                 }
-                if ($pidList.Count -gt 0) {
-                    $result[$prop.Name] = @($pidList | Select-Object -Unique)
+            }
+            return [pscustomobject]@{ Generation = $gen; Services = $services }
+        }
+
+        # Backward-compatible parse for flat legacy { "api": 1234 } manifests
+        foreach ($prop in $parsed.PSObject.Properties) {
+            [int]$pNum = 0
+            if ([int]::TryParse([string]$prop.Value, [ref]$pNum) -and $pNum -gt 0) {
+                $services[$prop.Name] = [pscustomobject]@{
+                    Pid          = $pNum
+                    CreatedTicks = [long]0
+                    Descendants  = @()
                 }
             }
         }
+        return [pscustomobject]@{ Generation = ""; Services = $services }
     } catch {
-        return @{}
+        return $empty
     }
-    return $result
 }
 
 function Get-UnresolvedStagingChildren {
     param(
         [string]$StagingPidsFile,
-        [string]$DescendantsFile = ""
+        [string]$GenerationFilter = ""
     )
 
-    if (-not $DescendantsFile -and $StagingPidsFile) {
-        $DescendantsFile = Join-Path (Split-Path -Parent $StagingPidsFile) "staging-descendants.json"
+    $manifest = Read-StagingManifest -StagingPidsFile $StagingPidsFile
+    if ($GenerationFilter -and $manifest.Generation -and $manifest.Generation -ne $GenerationFilter) {
+        return @{}
     }
 
-    $pidMap = Read-StagingPidsManifest -StagingPidsFile $StagingPidsFile
-    $descMap = Read-StagingDescendantsManifest -DescendantsFile $DescendantsFile
     $unresolved = @{}
+    foreach ($key in $manifest.Services.Keys) {
+        $entry = $manifest.Services[$key]
+        $rootAlive = ($entry.Pid -gt 0 -and (Test-LiveProcessIdentity -ProcessId $entry.Pid -ExpectedCreatedTicks $entry.CreatedTicks))
+        $liveDescendants = @(
+            Get-DescendantProcessIds -RootPid $entry.Pid -RootCreatedTicks $entry.CreatedTicks -SeedEntries $entry.Descendants |
+            Where-Object { Test-LiveProcessIdentity -ProcessId $_.Pid -ExpectedCreatedTicks $_.CreatedTicks }
+        )
 
-    $allKeys = @($pidMap.Keys + $descMap.Keys | Select-Object -Unique)
-    foreach ($key in $allKeys) {
-        [int]$rootPid = if ($pidMap.ContainsKey($key)) { [int]$pidMap[$key] } else { 0 }
-        $seedPids = if ($descMap.ContainsKey($key)) { @($descMap[$key]) } else { @() }
-        $liveDescendants = @()
-        if ($rootPid -gt 0) {
-            $liveDescendants = @(Get-DescendantProcessIds -RootPid $rootPid -SeedPids $seedPids | Where-Object { Test-LiveProcessId -ProcessId $_ })
-        } else {
-            $liveDescendants = @($seedPids | Where-Object { Test-LiveProcessId -ProcessId $_ })
+        # Also check any seeded descendant directly when RootPid == 0
+        if ($entry.Pid -le 0) {
+            $directSeeds = @()
+            foreach ($seed in $entry.Descendants) {
+                if (Test-LiveProcessIdentity -ProcessId $seed.Pid -ExpectedCreatedTicks $seed.CreatedTicks) {
+                    $directSeeds += $seed
+                }
+            }
+            if ($directSeeds.Count -gt 0) {
+                $liveDescendants = @($directSeeds + $liveDescendants | Sort-Object Pid -Unique)
+            }
         }
-        $rootAlive = ($rootPid -gt 0 -and (Test-LiveProcessId -ProcessId $rootPid))
+
         if ($rootAlive -or $liveDescendants.Count -gt 0) {
             $unresolved[$key] = [pscustomobject]@{
-                Key            = $key
-                RootPid        = $rootPid
-                RootAlive      = $rootAlive
-                DescendantPids = @($liveDescendants | Select-Object -Unique)
+                Key              = $key
+                RootPid          = $entry.Pid
+                RootCreatedTicks = $entry.CreatedTicks
+                RootAlive        = $rootAlive
+                Descendants      = @($liveDescendants)
             }
         }
     }
@@ -427,7 +678,6 @@ function Get-UnresolvedStagingChildren {
 function Resolve-UnresolvedStagingChildren {
     param(
         [string]$StagingPidsFile,
-        [string]$DescendantsFile = "",
         [switch]$AllowRecovery = $true,
         [double]$TimeoutSeconds = 5,
         [scriptblock]$TerminateHook = $null
@@ -436,63 +686,72 @@ function Resolve-UnresolvedStagingChildren {
     if ([string]::IsNullOrWhiteSpace($StagingPidsFile)) {
         return $true
     }
-    if (-not $DescendantsFile) {
-        $DescendantsFile = Join-Path (Split-Path -Parent $StagingPidsFile) "staging-descendants.json"
-    }
 
-    $unresolved = Get-UnresolvedStagingChildren -StagingPidsFile $StagingPidsFile -DescendantsFile $DescendantsFile
+    $manifest = Read-StagingManifest -StagingPidsFile $StagingPidsFile
+    $unresolved = Get-UnresolvedStagingChildren -StagingPidsFile $StagingPidsFile
     if ($unresolved.Count -eq 0) {
         Remove-Item $StagingPidsFile -Force -ErrorAction SilentlyContinue
-        if (Test-Path $DescendantsFile) {
-            Remove-Item $DescendantsFile -Force -ErrorAction SilentlyContinue
-        }
         return $true
     }
 
     if (-not $AllowRecovery) {
-        $descSummary = ($unresolved.Keys | ForEach-Object { $e = $unresolved[$_]; "$_(root=$($e.RootPid),desc=$($e.DescendantPids -join ','))" }) -join "; "
+        $descSummary = ($unresolved.Keys | ForEach-Object { $e = $unresolved[$_]; "$_(root=$($e.RootPid),desc=$(@($e.Descendants | ForEach-Object { $_.Pid }) -join ','))" }) -join "; "
         throw "Refusing to start: unresolved staging child processes from an earlier run are still alive: $descSummary"
     }
 
-    $stillAlive = @{}
-    $stillDesc = @{}
+    $stillServices = @{}
     $failures = @()
     foreach ($key in $unresolved.Keys) {
         $entry = $unresolved[$key]
+        $rootTarget = if ($entry.RootAlive) { $entry.RootPid } elseif ($entry.RootPid -gt 0) { $entry.RootPid } else { 0 }
         try {
-            $stopTarget = if ($entry.RootPid -gt 0) { $entry.RootPid } else { $entry.DescendantPids[0] }
-            Stop-ProcessTreeAndVerify -ProcessId $stopTarget -KnownDescendantPids $entry.DescendantPids -TimeoutSeconds $TimeoutSeconds -TerminateHook $TerminateHook | Out-Null
+            Stop-ProcessTreeAndVerify -ProcessId $rootTarget -RootCreatedTicks $entry.RootCreatedTicks -KnownDescendants $entry.Descendants -TimeoutSeconds $TimeoutSeconds -TerminateHook $TerminateHook | Out-Null
         } catch {
             $failures += "$($key): $($_.Exception.Message)"
         }
 
-        $rootAliveNow = ($entry.RootPid -gt 0 -and (Test-LiveProcessId -ProcessId $entry.RootPid))
-        $liveDescNow = @((Get-DescendantProcessIds -RootPid $entry.RootPid -SeedPids $entry.DescendantPids) | Where-Object { Test-LiveProcessId -ProcessId $_ })
-        if ($rootAliveNow) {
-            $stillAlive[$key] = $entry.RootPid
-        } elseif ($liveDescNow.Count -gt 0) {
-            $stillAlive[$key] = $liveDescNow[0]
+        $rootAliveNow = ($entry.RootPid -gt 0 -and (Test-LiveProcessIdentity -ProcessId $entry.RootPid -ExpectedCreatedTicks $entry.RootCreatedTicks))
+        $liveDescAfter = @()
+        if ($entry.RootPid -gt 0) {
+            $liveDescAfter = @(
+                Get-DescendantProcessIds -RootPid $entry.RootPid -RootCreatedTicks $entry.RootCreatedTicks -SeedEntries $entry.Descendants |
+                Where-Object { Test-LiveProcessIdentity -ProcessId $_.Pid -ExpectedCreatedTicks $_.CreatedTicks }
+            )
+        } else {
+            # Recheck recorded descendant-only entries directly without losing survivors when RootPid == 0
+            $liveDescAfter = @(
+                $entry.Descendants |
+                Where-Object { Test-LiveProcessIdentity -ProcessId $_.Pid -ExpectedCreatedTicks $_.CreatedTicks }
+            )
+            foreach ($surv in @($liveDescAfter)) {
+                $sub = @(
+                    Get-DescendantProcessIds -RootPid $surv.Pid -RootCreatedTicks $surv.CreatedTicks |
+                    Where-Object { Test-LiveProcessIdentity -ProcessId $_.Pid -ExpectedCreatedTicks $_.CreatedTicks }
+                )
+                if ($sub.Count -gt 0) {
+                    $liveDescAfter = @($liveDescAfter + $sub | Sort-Object Pid -Unique)
+                }
+            }
         }
-        if ($liveDescNow.Count -gt 0) {
-            $stillDesc[$key] = @($liveDescNow)
+
+        if ($rootAliveNow -or $liveDescAfter.Count -gt 0) {
+            $stillServices[$key] = [pscustomobject]@{
+                Pid          = if ($rootAliveNow) { $entry.RootPid } else { 0 }
+                CreatedTicks = if ($rootAliveNow) { $entry.RootCreatedTicks } else { [long]0 }
+                Descendants  = @($liveDescAfter)
+            }
         }
     }
 
-    if ($stillAlive.Count -gt 0 -or $stillDesc.Count -gt 0 -or $failures.Count -gt 0) {
-        if ($stillAlive.Count -gt 0) {
-            $stillAlive | ConvertTo-Json | Set-Content -Path $StagingPidsFile -Encoding UTF8
+    if ($stillServices.Count -gt 0 -or $failures.Count -gt 0) {
+        if ($stillServices.Count -gt 0) {
+            Write-StagingManifestAtomic -StagingPidsFile $StagingPidsFile -GenerationToken $manifest.Generation -Services $stillServices
         }
-        if ($stillDesc.Count -gt 0) {
-            $stillDesc | ConvertTo-Json | Set-Content -Path $DescendantsFile -Encoding UTF8
-        }
-        $summary = ($stillAlive.Keys | ForEach-Object { "$_=$($stillAlive[$_])" }) -join ", "
+        $summary = ($stillServices.Keys | ForEach-Object { $s = $stillServices[$_]; "$_(pid=$($s.Pid),desc=$(@($s.Descendants | ForEach-Object { $_.Pid }) -join ','))" }) -join ", "
         throw "Refusing to start: failed to recover unresolved staging children ($summary). Details: $($failures -join '; ')"
     }
 
     Remove-Item $StagingPidsFile -Force -ErrorAction SilentlyContinue
-    if (Test-Path $DescendantsFile) {
-        Remove-Item $DescendantsFile -Force -ErrorAction SilentlyContinue
-    }
     return $true
 }
 
@@ -504,7 +763,6 @@ function Acquire-SupervisorLock {
         [Parameter(Mandatory = $true)][string]$OwnerToken,
         [string]$Role = "supervisor",
         [string]$StagingPidsFile = "",
-        [string]$DescendantsFile = "",
         [bool]$RecoverUnresolvedChildren = $true,
         [scriptblock]$TerminateHook = $null,
         [int]$MaxAttempts = 5
@@ -516,9 +774,6 @@ function Acquire-SupervisorLock {
     }
     if (-not $StagingPidsFile -and $lockDir) {
         $StagingPidsFile = Join-Path $lockDir "staging-pids.json"
-    }
-    if (-not $DescendantsFile -and $StagingPidsFile) {
-        $DescendantsFile = Join-Path (Split-Path -Parent $StagingPidsFile) "staging-descendants.json"
     }
 
     return (Invoke-WithSupervisorMutex -LockFile $LockFile -ScriptBlock {
@@ -535,16 +790,20 @@ function Acquire-SupervisorLock {
         $existing = Read-SupervisorLockInfo -LockFile $LockFile
         if ($null -ne $existing) {
             $sameCaller = ($existing.Pid -eq $OwnerPid -and $existing.Token -eq $OwnerToken)
-            if ((-not $sameCaller) -and (Test-LiveProcessId -ProcessId $existing.Pid)) {
+            $ownerAlive = Test-LiveProcessIdentity -ProcessId $existing.Pid -ExpectedCreatedTicks $existing.CreatedTicks
+            if ((-not $sameCaller) -and $ownerAlive) {
                 throw "Refusing to start: supervisor startup/run lock '$LockFile' is already held by active PID $($existing.Pid) (role=$($existing.Role))."
             }
             if ($sameCaller) {
+                if ($existing.Cancelled) {
+                    throw "Refusing to start: startup lock was cancelled by stop-local-staging."
+                }
                 return $OwnerToken
             }
         }
 
         # 3. Before removing stale lock or granting ownership, verify/recover any unresolved old child processes.
-        Resolve-UnresolvedStagingChildren -StagingPidsFile $StagingPidsFile -DescendantsFile $DescendantsFile -AllowRecovery:$RecoverUnresolvedChildren -TerminateHook $TerminateHook | Out-Null
+        Resolve-UnresolvedStagingChildren -StagingPidsFile $StagingPidsFile -AllowRecovery:$RecoverUnresolvedChildren -TerminateHook $TerminateHook | Out-Null
 
         if (Test-Path $LockFile) {
             Remove-Item $LockFile -Force -ErrorAction SilentlyContinue
@@ -567,7 +826,6 @@ function Claim-SupervisorLockOwnership {
         [Parameter(Mandatory = $true)][int]$OwnerPid,
         [Parameter(Mandatory = $true)][string]$ExpectedToken,
         [string]$StagingPidsFile = "",
-        [string]$DescendantsFile = "",
         [bool]$RecoverUnresolvedChildren = $true,
         [scriptblock]$TerminateHook = $null
     )
@@ -576,33 +834,35 @@ function Claim-SupervisorLockOwnership {
     if (-not $StagingPidsFile -and $lockDir) {
         $StagingPidsFile = Join-Path $lockDir "staging-pids.json"
     }
-    if (-not $DescendantsFile -and $StagingPidsFile) {
-        $DescendantsFile = Join-Path (Split-Path -Parent $StagingPidsFile) "staging-descendants.json"
-    }
 
     return (Invoke-WithSupervisorMutex -LockFile $LockFile -ScriptBlock {
         $existing = Read-SupervisorLockInfo -LockFile $LockFile
         if ($null -eq $existing) {
-            return (Acquire-SupervisorLock -LockFile $LockFile -PidFile $PidFile -OwnerPid $OwnerPid -OwnerToken $ExpectedToken -Role "supervisor" -StagingPidsFile $StagingPidsFile -DescendantsFile $DescendantsFile -RecoverUnresolvedChildren $RecoverUnresolvedChildren -TerminateHook $TerminateHook)
+            return (Acquire-SupervisorLock -LockFile $LockFile -PidFile $PidFile -OwnerPid $OwnerPid -OwnerToken $ExpectedToken -Role "supervisor" -StagingPidsFile $StagingPidsFile -RecoverUnresolvedChildren $RecoverUnresolvedChildren -TerminateHook $TerminateHook)
         }
 
         if ($existing.Token -ne $ExpectedToken) {
-            if (Test-LiveProcessId -ProcessId $existing.Pid) {
+            if (Test-LiveProcessIdentity -ProcessId $existing.Pid -ExpectedCreatedTicks $existing.CreatedTicks) {
                 throw "Refusing to start: supervisor lock '$LockFile' belongs to active PID $($existing.Pid) with a different ownership token."
             }
-            return (Acquire-SupervisorLock -LockFile $LockFile -PidFile $PidFile -OwnerPid $OwnerPid -OwnerToken $ExpectedToken -Role "supervisor" -StagingPidsFile $StagingPidsFile -DescendantsFile $DescendantsFile -RecoverUnresolvedChildren $RecoverUnresolvedChildren -TerminateHook $TerminateHook)
+            return (Acquire-SupervisorLock -LockFile $LockFile -PidFile $PidFile -OwnerPid $OwnerPid -OwnerToken $ExpectedToken -Role "supervisor" -StagingPidsFile $StagingPidsFile -RecoverUnresolvedChildren $RecoverUnresolvedChildren -TerminateHook $TerminateHook)
         }
 
-        # Verify unresolved children are also cleared before finalizing supervisor claim.
-        Resolve-UnresolvedStagingChildren -StagingPidsFile $StagingPidsFile -DescendantsFile $DescendantsFile -AllowRecovery:$RecoverUnresolvedChildren -TerminateHook $TerminateHook | Out-Null
+        if ($existing.Cancelled) {
+            throw "Supervisor startup cancelled by stop-local-staging before supervisor took ownership."
+        }
+
+        Resolve-UnresolvedStagingChildren -StagingPidsFile $StagingPidsFile -AllowRecovery:$RecoverUnresolvedChildren -TerminateHook $TerminateHook | Out-Null
 
         $launcherPid = if ($existing.LauncherPid -gt 0) { $existing.LauncherPid } elseif ($existing.Role -eq "launcher") { $existing.Pid } else { 0 }
         $payload = @{
             pid           = $OwnerPid
+            createdTicks  = (Get-ProcessCreationTicks -ProcessId $OwnerPid)
             role          = "supervisor"
             launcherPid   = $launcherPid
             supervisorPid = $OwnerPid
             token         = $ExpectedToken
+            cancelled     = $false
             createdAt     = [datetime]::UtcNow.ToString("o")
         } | ConvertTo-Json -Compress
         $payload | Set-Content -Path $LockFile -Encoding UTF8
@@ -614,7 +874,8 @@ function Invoke-SupervisedServiceStep {
     param(
         [Parameter(Mandatory = $true)][string]$Key,
         [Parameter(Mandatory = $true)][hashtable]$RunningProcs,
-        [Parameter(Mandatory = $true)][hashtable]$DescendantPids,
+        [Parameter(Mandatory = $true)][hashtable]$DescendantMeta,
+        [hashtable]$RootMeta = @{},
         [Parameter(Mandatory = $true)][bool]$StopRequested,
         [Parameter(Mandatory = $true)][scriptblock]$StartServiceCallback,
         [double]$StopTimeoutSeconds = 5,
@@ -622,39 +883,53 @@ function Invoke-SupervisedServiceStep {
     )
 
     $proc = $RunningProcs[$Key]
-    $trackedDesc = if ($DescendantPids.ContainsKey($Key)) { @($DescendantPids[$Key]) } else { @() }
+    $lastRoot = if ($RootMeta.ContainsKey($Key)) { $RootMeta[$Key] } else { $null }
+    [int]$rootPid = if ($null -ne $proc) { [int]$proc.Id } elseif ($null -ne $lastRoot) { [int]$lastRoot.Pid } else { 0 }
+    [long]$rootTicks = if ($null -ne $lastRoot -and $lastRoot.CreatedTicks -gt 0) { [long]$lastRoot.CreatedTicks } elseif ($rootPid -gt 0) { Get-ProcessCreationTicks -ProcessId $rootPid } else { [long]0 }
+
+    $trackedDesc = if ($DescendantMeta.ContainsKey($Key)) { @($DescendantMeta[$Key]) } else { @() }
     $procAlive = ($null -ne $proc) -and (-not $proc.HasExited)
 
-    if ($procAlive) {
-        $freshDesc = @(Get-DescendantProcessIds -RootPid $proc.Id -SeedPids $trackedDesc)
-        $DescendantPids[$Key] = @($freshDesc | Where-Object { Test-LiveProcessId -ProcessId $_ })
+    # Always scan descendant ancestry even if wrapper process exited unexpectedly between loop ticks
+    # so native service processes orphaned by a quick wrapper exit are never dropped or duplicated.
+    if ($rootPid -gt 0 -or $trackedDesc.Count -gt 0) {
+        $freshDesc = @(
+            Get-DescendantProcessIds -RootPid $rootPid -RootCreatedTicks $rootTicks -SeedEntries $trackedDesc |
+            Where-Object { Test-LiveProcessIdentity -ProcessId $_.Pid -ExpectedCreatedTicks $_.CreatedTicks }
+        )
+        $DescendantMeta[$Key] = @($freshDesc)
     } else {
-        $DescendantPids[$Key] = @($trackedDesc | Where-Object { Test-LiveProcessId -ProcessId $_ })
+        $DescendantMeta[$Key] = @()
     }
-    $descAlive = (@($DescendantPids[$Key]).Count -gt 0)
+
+    $descAlive = (@($DescendantMeta[$Key]).Count -gt 0)
     $anyAlive = $procAlive -or $descAlive
 
     if ($StopRequested) {
         if ($anyAlive) {
-            $rootId = if ($null -ne $proc) { [int]$proc.Id } else { [int]$DescendantPids[$Key][0] }
             try {
-                Stop-ProcessTreeAndVerify -ProcessId $rootId -KnownDescendantPids $DescendantPids[$Key] -TimeoutSeconds $StopTimeoutSeconds -TerminateHook $TerminateHook | Out-Null
+                Stop-ProcessTreeAndVerify -ProcessId $rootPid -RootCreatedTicks $rootTicks -KnownDescendants $DescendantMeta[$Key] -TimeoutSeconds $StopTimeoutSeconds -TerminateHook $TerminateHook | Out-Null
                 $RunningProcs[$Key] = $null
-                $DescendantPids[$Key] = @()
+                $RootMeta[$Key] = $null
+                $DescendantMeta[$Key] = @()
                 return "stopped"
             } catch {
                 [Console]::Error.WriteLine("[SUPERVISOR] Warning stopping $($Key): $_")
-                if ($null -ne $proc -and $proc.HasExited -and (@($DescendantPids[$Key] | Where-Object { Test-LiveProcessId -ProcessId $_ }).Count -eq 0)) {
+                $rootDeadNow = ($null -eq $proc -or $proc.HasExited)
+                $liveDescNow = @($DescendantMeta[$Key] | Where-Object { Test-LiveProcessIdentity -ProcessId $_.Pid -ExpectedCreatedTicks $_.CreatedTicks })
+                if ($rootDeadNow -and $liveDescNow.Count -eq 0) {
                     $RunningProcs[$Key] = $null
-                    $DescendantPids[$Key] = @()
+                    $RootMeta[$Key] = $null
+                    $DescendantMeta[$Key] = @()
                     return "stopped"
                 }
-                # Retain process reference and live descendant PIDs so staging-pids.json stays populated and future stop retries can succeed.
+                $DescendantMeta[$Key] = @($liveDescNow)
                 return "stop_failed_retained"
             }
         }
         $RunningProcs[$Key] = $null
-        $DescendantPids[$Key] = @()
+        $RootMeta[$Key] = $null
+        $DescendantMeta[$Key] = @()
         return "already_stopped"
     }
 
@@ -662,9 +937,12 @@ function Invoke-SupervisedServiceStep {
         $started = & $StartServiceCallback $Key
         $RunningProcs[$Key] = $started
         if ($null -ne $started) {
-            $DescendantPids[$Key] = @(Get-DescendantProcessIds -RootPid $started.Id)
+            $sTicks = Get-ProcessCreationTicks -ProcessId $started.Id
+            $RootMeta[$Key] = [pscustomobject]@{ Pid = [int]$started.Id; CreatedTicks = $sTicks }
+            $DescendantMeta[$Key] = @(Get-DescendantProcessIds -RootPid $started.Id -RootCreatedTicks $sTicks)
         } else {
-            $DescendantPids[$Key] = @()
+            $RootMeta[$Key] = $null
+            $DescendantMeta[$Key] = @()
         }
         return "started"
     }
@@ -680,7 +958,6 @@ function Release-SupervisorOwnershipFiles {
         [string]$PidFile = "",
         [string]$StopFile = "",
         [string]$StagingPidsFile = "",
-        [string]$DescendantsFile = "",
         [int]$LauncherPid = 0,
         [switch]$PreserveChildTracking = $false
     )
@@ -720,15 +997,45 @@ function Release-SupervisorOwnershipFiles {
             if ($StagingPidsFile -and (Test-Path $StagingPidsFile)) {
                 Remove-Item $StagingPidsFile -Force -ErrorAction SilentlyContinue
             }
-            if ($DescendantsFile -and (Test-Path $DescendantsFile)) {
-                Remove-Item $DescendantsFile -Force -ErrorAction SilentlyContinue
-            }
         }
         if (Test-Path $LockFile) {
             Remove-Item $LockFile -Force -ErrorAction SilentlyContinue
         }
 
         return $true
+    })
+}
+
+function Request-SupervisorGenerationCancellation {
+    param(
+        [Parameter(Mandatory = $true)][string]$LockFile,
+        [Parameter(Mandatory = $true)][string]$StopFile
+    )
+
+    return (Invoke-WithSupervisorMutex -LockFile $LockFile -ScriptBlock {
+        $existing = Read-SupervisorLockInfo -LockFile $LockFile
+        $token = if ($existing) { $existing.Token } else { "" }
+
+        @{
+            token       = $token
+            cancelledAt = [datetime]::UtcNow.ToString("o")
+        } | ConvertTo-Json -Compress | Set-Content -Path $StopFile -Encoding UTF8
+
+        if ($null -ne $existing -and (Test-LiveProcessIdentity -ProcessId $existing.Pid -ExpectedCreatedTicks $existing.CreatedTicks)) {
+            $payload = @{
+                pid           = $existing.Pid
+                createdTicks  = $existing.CreatedTicks
+                role          = $existing.Role
+                launcherPid   = $existing.LauncherPid
+                supervisorPid = $existing.SupervisorPid
+                token         = $existing.Token
+                cancelled     = $true
+                createdAt     = $existing.CreatedAt
+            } | ConvertTo-Json -Compress
+            $payload | Set-Content -Path $LockFile -Encoding UTF8
+        }
+
+        return $existing
     })
 }
 
@@ -740,26 +1047,35 @@ function Get-LockTrackedSupervisorPids {
     )
 
     $pids = @()
-    if ($PidFile -and (Test-Path $PidFile)) {
+    $lockInfo = if ($LockFile) { Read-SupervisorLockInfo -LockFile $LockFile } else { $null }
+
+    # Never read/trust supervisor.pid for a newer unrelated generation when lock shows a different active token.
+    $allowPidFile = $true
+    if ($lockInfo -and $ExpectedToken -and $lockInfo.Token -and $lockInfo.Token -ne $ExpectedToken) {
+        $allowPidFile = $false
+    }
+    if ($lockInfo -and $lockInfo.Role -eq "launcher" -and $lockInfo.SupervisorPid -eq 0) {
+        # Pending launcher has not written a supervisor PID for this token yet.
+        $allowPidFile = $false
+    }
+
+    if ($allowPidFile -and $PidFile -and (Test-Path $PidFile)) {
         $supPidStr = ((Get-Content $PidFile -Raw -ErrorAction SilentlyContinue) -as [string])
         [int]$parsedPid = 0
         if ($supPidStr -and [int]::TryParse($supPidStr.Trim(), [ref]$parsedPid) -and $parsedPid -gt 0) {
-            $pids += $parsedPid
+            if ((-not $lockInfo) -or ($parsedPid -ne $lockInfo.LauncherPid)) {
+                $pids += $parsedPid
+            }
         }
     }
 
-    if ($LockFile) {
-        $lockInfo = Read-SupervisorLockInfo -LockFile $LockFile
-        if ($lockInfo) {
-            $tokenMatches = ([string]::IsNullOrEmpty($ExpectedToken)) -or ($lockInfo.Token -eq $ExpectedToken)
-            # Only treat lock PID as a supervisor when role is explicitly 'supervisor' or SupervisorPid is populated.
-            # Never return a 'launcher' PID so an operator's interactive shell is never terminated.
-            if ($tokenMatches) {
-                if ($lockInfo.SupervisorPid -gt 0 -and ($pids -notcontains $lockInfo.SupervisorPid)) {
-                    $pids += $lockInfo.SupervisorPid
-                } elseif ($lockInfo.Role -eq "supervisor" -and $lockInfo.Pid -gt 0 -and ($pids -notcontains $lockInfo.Pid)) {
-                    $pids += $lockInfo.Pid
-                }
+    if ($lockInfo) {
+        $tokenMatches = ([string]::IsNullOrEmpty($ExpectedToken)) -or ($lockInfo.Token -eq $ExpectedToken)
+        if ($tokenMatches) {
+            if ($lockInfo.SupervisorPid -gt 0 -and ($pids -notcontains $lockInfo.SupervisorPid)) {
+                $pids += $lockInfo.SupervisorPid
+            } elseif ($lockInfo.Role -eq "supervisor" -and $lockInfo.Pid -gt 0 -and ($pids -notcontains $lockInfo.Pid)) {
+                $pids += $lockInfo.Pid
             }
         }
     }
@@ -774,16 +1090,19 @@ function Complete-StopScriptOwnershipCleanup {
         [string]$PidFile = "",
         [string]$StopFile = "",
         [string]$StagingPidsFile = "",
-        [string]$DescendantsFile = "",
         [string]$LogsDir = ""
     )
 
     return (Invoke-WithSupervisorMutex -LockFile $LockFile -ScriptBlock {
         $currentLock = Read-SupervisorLockInfo -LockFile $LockFile
         if ($null -ne $currentLock) {
-            $belongsToNewLiveGeneration = ($currentLock.Token -ne $StoppedToken) -and (Test-LiveProcessId -ProcessId $currentLock.Pid)
-            if ($belongsToNewLiveGeneration) {
+            $ownerStillLive = Test-LiveProcessIdentity -ProcessId $currentLock.Pid -ExpectedCreatedTicks $currentLock.CreatedTicks
+            if ($currentLock.Token -ne $StoppedToken -and $ownerStillLive) {
                 # A newer supervisor/launcher generation owns this directory; do not clobber its files.
+                return $false
+            }
+            if ($currentLock.Token -eq $StoppedToken -and $currentLock.Role -eq "launcher" -and $ownerStillLive) {
+                # Pending same-generation launcher has not exited cancellation yet; do not erase its lock.
                 return $false
             }
         }
@@ -803,9 +1122,6 @@ function Complete-StopScriptOwnershipCleanup {
         }
         if ($StagingPidsFile -and (Test-Path $StagingPidsFile)) {
             Remove-Item $StagingPidsFile -Force -ErrorAction SilentlyContinue
-        }
-        if ($DescendantsFile -and (Test-Path $DescendantsFile)) {
-            Remove-Item $DescendantsFile -Force -ErrorAction SilentlyContinue
         }
         if (Test-Path $LockFile) {
             Remove-Item $LockFile -Force -ErrorAction SilentlyContinue

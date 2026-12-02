@@ -11,40 +11,40 @@ $logsDir = Join-Path $root "logs"
 $supervisorPidFile = Join-Path $logsDir "supervisor.pid"
 $supervisorStopFile = Join-Path $logsDir "supervisor.stop"
 $stagingPidsFile = Join-Path $logsDir "staging-pids.json"
-$stagingDescendantsFile = Join-Path $logsDir "staging-descendants.json"
 $supervisorLockFile = Join-Path $logsDir "supervisor.lock"
 
 . (Join-Path $scriptsDir "lib\supervisor-ack.ps1")
 
 Write-Host "Stopping TransactX Local Staging Stack..."
 
-# Snapshot initial lock owner identity cleanly inside mutex before signaling shutdown
-$initialLockInfo = Invoke-WithSupervisorMutex -LockFile $supervisorLockFile -ScriptBlock {
-    Read-SupervisorLockInfo -LockFile $supervisorLockFile
-}
+# 1. Atomically cancel/signal the current generation inside the lifecycle mutex.
+$initialLockInfo = Request-SupervisorGenerationCancellation -LockFile $supervisorLockFile -StopFile $supervisorStopFile
 $stoppedToken = if ($initialLockInfo) { $initialLockInfo.Token } else { "" }
 
-# 1. Signal supervisor to stop cleanly
-"stop" | Set-Content $supervisorStopFile
-
-# 2. Wait up to $TimeoutSeconds for supervisor (via supervisor.pid or role=supervisor lock) to terminate
-# Note: Get-LockTrackedSupervisorPids explicitly excludes 'launcher' PIDs so operator shells are never targeted.
+# 2. Wait up to $TimeoutSeconds for the stopped generation's supervisor or pending launcher to exit/abort cleanly.
+# Launcher PIDs are never terminated so an operator's interactive shell is always safe.
 $trackedSupPids = @(Get-LockTrackedSupervisorPids -PidFile $supervisorPidFile -LockFile $supervisorLockFile -ExpectedToken $stoppedToken)
+$deadline = [datetime]::UtcNow.AddSeconds($TimeoutSeconds)
+
+while ([datetime]::UtcNow -lt $deadline) {
+    $refreshed = @(Get-LockTrackedSupervisorPids -PidFile $supervisorPidFile -LockFile $supervisorLockFile -ExpectedToken $stoppedToken)
+    foreach ($sp in $refreshed) {
+        if ($trackedSupPids -notcontains $sp) {
+            $trackedSupPids += $sp
+        }
+    }
+
+    $liveSups = @($trackedSupPids | Where-Object { Test-LiveProcessId -ProcessId $_ })
+    $curLock = Read-SupervisorLockInfo -LockFile $supervisorLockFile
+    $pendingSameLauncher = ($null -ne $curLock -and $stoppedToken -and $curLock.Token -eq $stoppedToken -and $curLock.Role -eq "launcher" -and (Test-LiveProcessIdentity -ProcessId $curLock.Pid -ExpectedCreatedTicks $curLock.CreatedTicks))
+
+    if ($liveSups.Count -eq 0 -and (-not $pendingSameLauncher)) {
+        break
+    }
+    Start-Sleep -Milliseconds 500
+}
 
 foreach ($supPid in $trackedSupPids) {
-    if (-not (Test-LiveProcessId -ProcessId $supPid)) {
-        continue
-    }
-    Write-Host "Waiting up to $TimeoutSeconds seconds for supervisor (PID $supPid) to exit cleanly..."
-    $elapsed = 0
-    while ($elapsed -lt $TimeoutSeconds) {
-        if (-not (Test-LiveProcessId -ProcessId $supPid)) {
-            Write-Host "Supervisor process (PID $supPid) exited cleanly."
-            break
-        }
-        Start-Sleep -Seconds 1
-        $elapsed++
-    }
     if (Test-LiveProcessId -ProcessId $supPid) {
         Write-Host "Supervisor (PID $supPid) did not exit within $TimeoutSeconds seconds. Forcing tree termination..."
         try {
@@ -55,81 +55,87 @@ foreach ($supPid in $trackedSupPids) {
     }
 }
 
-# Refresh supervisor tracking after wait in case launcher handed off to spawned supervisor mid-stop
-$refreshedSupPids = @(Get-LockTrackedSupervisorPids -PidFile $supervisorPidFile -LockFile $supervisorLockFile -ExpectedToken $stoppedToken)
-foreach ($supPid in $refreshedSupPids) {
-    if (($trackedSupPids -notcontains $supPid) -and (Test-LiveProcessId -ProcessId $supPid)) {
-        $trackedSupPids += $supPid
-        Write-Host "Stopping newly handed-off supervisor PID $supPid..."
+# Re-check whether a newer active generation replaced ownership while waiting; if so, do not touch newer generation processes/files.
+$postWaitLock = Read-SupervisorLockInfo -LockFile $supervisorLockFile
+$newerLiveGenActive = ($null -ne $postWaitLock -and $postWaitLock.Token -ne $stoppedToken -and (Test-LiveProcessIdentity -ProcessId $postWaitLock.Pid -ExpectedCreatedTicks $postWaitLock.CreatedTicks))
+$pendingLauncherStillLive = ($null -ne $postWaitLock -and $stoppedToken -and $postWaitLock.Token -eq $stoppedToken -and $postWaitLock.Role -eq "launcher" -and (Test-LiveProcessIdentity -ProcessId $postWaitLock.Pid -ExpectedCreatedTicks $postWaitLock.CreatedTicks))
+
+if ($pendingLauncherStillLive) {
+    [Console]::Error.WriteLine("ERROR: Pending launcher PID $($postWaitLock.Pid) for cancelled generation did not abort within $TimeoutSeconds seconds.")
+    exit 1
+}
+
+# 3. Terminate only child processes scoped to the stopped generation (or orphaned manifests when no newer live gen owns the directory).
+if (-not $newerLiveGenActive) {
+    $unresolvedChildren = Get-UnresolvedStagingChildren -StagingPidsFile $stagingPidsFile -GenerationFilter $stoppedToken
+    foreach ($key in $unresolvedChildren.Keys) {
+        $entry = $unresolvedChildren[$key]
+        Write-Host "Stopping TransactX $key (PID $($entry.RootPid) and verified descendants)..."
         try {
-            Stop-ProcessTreeAndVerify -ProcessId $supPid -TimeoutSeconds 5 | Out-Null
+            Stop-ProcessTreeAndVerify -ProcessId $entry.RootPid -RootCreatedTicks $entry.RootCreatedTicks -KnownDescendants $entry.Descendants -TimeoutSeconds 5 | Out-Null
         } catch {
-            [Console]::Error.WriteLine("ERROR: Failed to terminate supervisor PID $($supPid): $_")
+            [Console]::Error.WriteLine("ERROR: Failed to stop TransactX $key (PID $($entry.RootPid)): $_")
+        }
+    }
+
+    # 4. Terminate any lingering processes whose binary is specifically in $root\bin when no newer active generation is running
+    $guardLock = Read-SupervisorLockInfo -LockFile $supervisorLockFile
+    $stillNoNewerGen = (-not ($null -ne $guardLock -and $guardLock.Token -ne $stoppedToken -and (Test-LiveProcessIdentity -ProcessId $guardLock.Pid -ExpectedCreatedTicks $guardLock.CreatedTicks)))
+    if ($stillNoNewerGen) {
+        Get-Process | Where-Object {
+            try {
+                $_.Path -and ($_.Path.StartsWith($binDir, [System.StringComparison]::OrdinalIgnoreCase))
+            } catch {
+                $false
+            }
+        } | ForEach-Object {
+            Write-Host "Stopping lingering repository process $($_.ProcessName) (PID $($_.Id))..."
+            try {
+                Stop-ProcessTreeAndVerify -ProcessId $_.Id -TimeoutSeconds 5 | Out-Null
+            } catch {
+                [Console]::Error.WriteLine("ERROR: Failed to stop lingering binary process $($_.Id): $_")
+            }
         }
     }
 }
 
-# 3. Terminate any remaining child processes and descendants explicitly tracked in staging-pids.json / staging-descendants.json
-$unresolvedChildren = Get-UnresolvedStagingChildren -StagingPidsFile $stagingPidsFile -DescendantsFile $stagingDescendantsFile
-foreach ($key in $unresolvedChildren.Keys) {
-    $entry = $unresolvedChildren[$key]
-    $targetPid = if ($entry.RootPid -gt 0) { $entry.RootPid } else { $entry.DescendantPids[0] }
-    Write-Host "Stopping TransactX $key (PID $targetPid and descendants)..."
-    try {
-        Stop-ProcessTreeAndVerify -ProcessId $targetPid -KnownDescendantPids $entry.DescendantPids -TimeoutSeconds 5 | Out-Null
-    } catch {
-        [Console]::Error.WriteLine("ERROR: Failed to stop TransactX $key (PID $targetPid): $_")
-    }
-}
-
-# 4. Terminate any lingering processes whose binary is located specifically in $root\bin
-Get-Process | Where-Object {
-    try {
-        $_.Path -and ($_.Path.StartsWith($binDir, [System.StringComparison]::OrdinalIgnoreCase))
-    } catch {
-        $false
-    }
-} | ForEach-Object {
-    Write-Host "Stopping lingering repository process $($_.ProcessName) (PID $($_.Id))..."
-    try {
-        Stop-ProcessTreeAndVerify -ProcessId $_.Id -TimeoutSeconds 5 | Out-Null
-    } catch {
-        [Console]::Error.WriteLine("ERROR: Failed to stop lingering binary process $($_.Id): $_")
-    }
-}
-
-# 5. Verify local staging ports (8080, 8081, 8082, 3000) are released
+# 5. Verify local staging ports (8080, 8081, 8082, 3000) are released unless a newer live generation now owns the stack
 $ports = @(8080, 8081, 8082, 3000)
 $occupiedPorts = @()
-foreach ($port in $ports) {
-    $conn = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
-    if ($conn) {
-        $occupiedPorts += $port
-        [Console]::Error.WriteLine("ERROR: Port $port is still in use by PID $($conn.OwningProcess)!")
+if (-not $newerLiveGenActive) {
+    foreach ($port in $ports) {
+        $conn = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
+        if ($conn) {
+            $occupiedPorts += $port
+            [Console]::Error.WriteLine("ERROR: Port $port is still in use by PID $($conn.OwningProcess)!")
+        }
     }
 }
 
-# 6. Check if supervisor or any staging process/descendant is still running
-$lingeringProcesses = @(Get-Process | Where-Object {
-    try {
-        $_.Path -and ($_.Path.StartsWith($binDir, [System.StringComparison]::OrdinalIgnoreCase))
-    } catch {
-        $false
-    }
-})
-
+# 6. Check if stopped supervisor, tracked children, or lingering repo binaries remain running
+$lingeringProcesses = @()
+$lingeringTrackedChildren = @{}
+if (-not $newerLiveGenActive) {
+    $lingeringProcesses = @(Get-Process | Where-Object {
+        try {
+            $_.Path -and ($_.Path.StartsWith($binDir, [System.StringComparison]::OrdinalIgnoreCase))
+        } catch {
+            $false
+        }
+    })
+    $lingeringTrackedChildren = Get-UnresolvedStagingChildren -StagingPidsFile $stagingPidsFile -GenerationFilter $stoppedToken
+}
 $lingeringSupervisors = @($trackedSupPids | Where-Object { Test-LiveProcessId -ProcessId $_ })
-$lingeringTrackedChildren = Get-UnresolvedStagingChildren -StagingPidsFile $stagingPidsFile -DescendantsFile $stagingDescendantsFile
 
 if ($occupiedPorts.Count -gt 0 -or $lingeringProcesses.Count -gt 0 -or $lingeringSupervisors.Count -gt 0 -or $lingeringTrackedChildren.Count -gt 0) {
     [Console]::Error.WriteLine("TransactX local staging shutdown INCOMPLETE. Lingering processes: $($lingeringProcesses.Count), lingering tracked children: $($lingeringTrackedChildren.Count), lingering supervisors: $($lingeringSupervisors.Count), occupied ports: $($occupiedPorts -join ', ').")
     exit 1
 }
 
-# 7. Clean up supervisor and staging PID/stop/lock files only if ownership still belongs to the stopped generation
-$cleaned = Complete-StopScriptOwnershipCleanup -LockFile $supervisorLockFile -StoppedToken $stoppedToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -StagingPidsFile $stagingPidsFile -DescendantsFile $stagingDescendantsFile -LogsDir $logsDir
+# 7. Clean up supervisor and staging files strictly scoped to the stopped generation under mutex
+$cleaned = Complete-StopScriptOwnershipCleanup -LockFile $supervisorLockFile -StoppedToken $stoppedToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -StagingPidsFile $stagingPidsFile -LogsDir $logsDir
 if (-not $cleaned) {
-    Write-Host "Shutdown completed, but lock ownership transferred to a newer active generation; preserved newer generation state files."
+    Write-Host "Stopped target generation, and preserved files owned by newer active generation."
 }
 
 Write-Host "All TransactX staging ports (8080, 8081, 8082, 3000) verified free."

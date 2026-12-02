@@ -36,33 +36,37 @@ if ($IncludeFrontend) {
 }
 
 $ownerToken = [System.Guid]::NewGuid().ToString("N")
-$stagingDescendantsFile = Join-Path $logsDir "staging-descendants.json"
-$startRole = if ($Foreground) { "supervisor" } else { "launcher" }
-Acquire-SupervisorLock -LockFile $supervisorLockFile -PidFile $supervisorPidFile -OwnerPid $PID -OwnerToken $ownerToken -Role $startRole -StagingPidsFile $stagingPidsFile -DescendantsFile $stagingDescendantsFile | Out-Null
+Acquire-SupervisorLock -LockFile $supervisorLockFile -PidFile $supervisorPidFile -OwnerPid $PID -OwnerToken $ownerToken -Role "launcher" -StagingPidsFile $stagingPidsFile | Out-Null
+
+$supArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$scriptsDir\supervise-local-staging.ps1`" -LockToken `"$ownerToken`""
+if ($DbUrl) { $supArgs += " -DbUrl `"$DbUrl`"" }
+if ($EnvFile) { $supArgs += " -EnvFile `"$EnvFile`"" }
 
 if ($Foreground) {
     Write-Host "Starting TransactX Local Staging Supervisor in foreground..."
-    $params = @{ LockToken = $ownerToken }
-    if ($DbUrl) { $params["DbUrl"] = $DbUrl }
-    if ($EnvFile) { $params["EnvFile"] = $EnvFile }
+    $fgProc = $null
     try {
-        & "$scriptsDir\supervise-local-staging.ps1" @params
+        $fgProc = Start-Process powershell.exe -ArgumentList $supArgs -WorkingDirectory $root -NoNewWindow -PassThru
+        $fgProc.WaitForExit()
+        if ($fgProc.ExitCode -ne 0) {
+            throw "Foreground supervisor exited with code $($fgProc.ExitCode)."
+        }
     } finally {
-        $remaining = Get-UnresolvedStagingChildren -StagingPidsFile $stagingPidsFile -DescendantsFile $stagingDescendantsFile
+        $targetOwnerPid = if ($fgProc) { $fgProc.Id } else { $PID }
+        if ($fgProc -and (-not $fgProc.HasExited)) {
+            try { Stop-ProcessTreeAndVerify -ProcessId $fgProc.Id -TimeoutSeconds 5 | Out-Null } catch { }
+        }
+        $remaining = Get-UnresolvedStagingChildren -StagingPidsFile $stagingPidsFile
         $preserveTracking = ($remaining.Count -gt 0)
-        Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $PID -OwnerToken $ownerToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -StagingPidsFile $stagingPidsFile -DescendantsFile $stagingDescendantsFile -PreserveChildTracking:$preserveTracking | Out-Null
+        Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $targetOwnerPid -LauncherPid $PID -OwnerToken $ownerToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -StagingPidsFile $stagingPidsFile -PreserveChildTracking:$preserveTracking | Out-Null
     }
 } else {
     Write-Host "Starting TransactX Local Staging Supervisor in background..."
 
-    $argsStr = "-NoProfile -ExecutionPolicy Bypass -File `"$scriptsDir\supervise-local-staging.ps1`" -LockToken `"$ownerToken`""
-    if ($DbUrl) { $argsStr += " -DbUrl `"$DbUrl`"" }
-    if ($EnvFile) { $argsStr += " -EnvFile `"$EnvFile`"" }
-
     $p = $null
     try {
-        $p = Start-Process powershell.exe -ArgumentList $argsStr -WorkingDirectory $root -PassThru -WindowStyle Hidden
-        $supPid = Wait-SupervisorPidAcknowledgement -Process $p -PidFile $supervisorPidFile -TimeoutSeconds 10
+        $p = Start-Process powershell.exe -ArgumentList $supArgs -WorkingDirectory $root -PassThru -WindowStyle Hidden
+        $supPid = Wait-SupervisorPidAcknowledgement -Process $p -PidFile $supervisorPidFile -TimeoutSeconds 10 -LockFile $supervisorLockFile -ExpectedToken $ownerToken
         Write-Host "TransactX Local Staging Supervisor started with PID $supPid (Process ID $($p.Id))."
     } catch {
         $startupErr = $_
@@ -78,9 +82,9 @@ if ($Foreground) {
             }
         }
         if ($childExited) {
-            $remaining = Get-UnresolvedStagingChildren -StagingPidsFile $stagingPidsFile -DescendantsFile $stagingDescendantsFile
+            $remaining = Get-UnresolvedStagingChildren -StagingPidsFile $stagingPidsFile
             $preserveTracking = ($remaining.Count -gt 0)
-            Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $ownerTargetPid -LauncherPid $PID -OwnerToken $ownerToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -StagingPidsFile $stagingPidsFile -DescendantsFile $stagingDescendantsFile -PreserveChildTracking:$preserveTracking | Out-Null
+            Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $ownerTargetPid -LauncherPid $PID -OwnerToken $ownerToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -StagingPidsFile $stagingPidsFile -PreserveChildTracking:$preserveTracking | Out-Null
         }
         throw $startupErr
     }
