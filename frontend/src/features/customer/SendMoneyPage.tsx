@@ -33,7 +33,6 @@ const DEFINITIVE_PRECREATION_CONFLICT_CODES = new Set([
   "ACCOUNT_INACTIVE",
   "INSUFFICIENT_FUNDS",
   "SELF_PAYMENT_NOT_ALLOWED",
-  "ACCOUNT_AMBIGUOUS",
 ]);
 
 export type UnresolvedIntent = DurableUnresolvedIntent;
@@ -357,25 +356,52 @@ export function SendMoneyPage({
       const outcome = classifyPaymentOutcome(response.data);
 
       if (outcome === "TERMINAL_COMPLETED") {
-        await unresolvedStore.resolveTerminal(requestID, "RESOLVED_COMPLETED", response.data.id);
-        setUnresolvedIntent(null);
-        setPayment(response.data);
-        onPaymentCompleted?.(response.data);
-        setStage("result");
+        if (
+          await persistTerminalResolution(
+            baseIntent,
+            requestID,
+            "RESOLVED_COMPLETED",
+            response.data.id,
+            "Payment completed on server.",
+          )
+        ) {
+          setUnresolvedIntent(null);
+          setPayment(response.data);
+          onPaymentCompleted?.(response.data);
+          setStage("result");
+        }
       } else if (outcome === "TERMINAL_FAILED") {
-        await unresolvedStore.resolveTerminal(requestID, "RESOLVED_FAILED", response.data.id);
-        setUnresolvedIntent(null);
-        setIdempotencyKey(null);
-        setClientRequestId(null);
-        setError(response.data.failureReason || "Payment failed.");
-        setStage("form");
+        if (
+          await persistTerminalResolution(
+            baseIntent,
+            requestID,
+            "RESOLVED_FAILED",
+            response.data.id,
+            response.data.failureReason || "Payment failed.",
+          )
+        ) {
+          setUnresolvedIntent(null);
+          setIdempotencyKey(null);
+          setClientRequestId(null);
+          setError(response.data.failureReason || "Payment failed.");
+          setStage("form");
+        }
       } else if (outcome === "TERMINAL_REVERSED") {
-        await unresolvedStore.resolveTerminal(requestID, "RESOLVED_REVERSED", response.data.id);
-        setUnresolvedIntent(null);
-        setIdempotencyKey(null);
-        setClientRequestId(null);
-        setError("Payment was reversed.");
-        setStage("form");
+        if (
+          await persistTerminalResolution(
+            baseIntent,
+            requestID,
+            "RESOLVED_REVERSED",
+            response.data.id,
+            "Payment was reversed.",
+          )
+        ) {
+          setUnresolvedIntent(null);
+          setIdempotencyKey(null);
+          setClientRequestId(null);
+          setError("Payment was reversed.");
+          setStage("form");
+        }
       } else {
         // NON_TERMINAL_PROCESSING or UNKNOWN_STATE: Keep active reservation locked!
         await unresolvedStore.updateProgress(
@@ -427,18 +453,30 @@ export function SendMoneyPage({
         DEFINITIVE_PRECREATION_CONFLICT_CODES.has(caught.code)
       ) {
         // Definitive pre-creation / terminal business rejection: release active reservation and retire keys.
-        await unresolvedStore.resolveTerminal(requestID, "RESOLVED_FAILED");
-        setError(paymentError(caught));
-        setUnresolvedIntent(null);
-        setIdempotencyKey(null);
-        setClientRequestId(null);
-        setStage("form");
+        if (
+          await persistTerminalResolution(
+            baseIntent,
+            requestID,
+            "RESOLVED_FAILED",
+            undefined,
+            paymentError(caught),
+          )
+        ) {
+          setError(paymentError(caught));
+          setUnresolvedIntent(null);
+          setIdempotencyKey(null);
+          setClientRequestId(null);
+          setStage("form");
+        }
       } else if (caught instanceof ApiError && caught.status === 409) {
-        // Genuine IDEMPOTENCY_CONFLICT or ambiguous 409: preserve active reservation and original identity.
+        // IDEMPOTENCY_CONFLICT, ACCOUNT_AMBIGUOUS (resolved prior to idempotent lookup on backend),
+        // or ambiguous 409: preserve active reservation and original payment identity!
         const conflictMsg =
           caught.code === "IDEMPOTENCY_CONFLICT"
             ? "Payment conflict: Idempotency key already used with different payment parameters."
-            : paymentError(caught);
+            : caught.code === "ACCOUNT_AMBIGUOUS"
+              ? "Your account setup needs attention before sending a payment. Your payment identity is preserved so you can check status or safely retry once resolved."
+              : paymentError(caught);
         await unresolvedStore.updateProgress(requestID, "UNCERTAIN", undefined, 409, conflictMsg);
         setUnresolvedIntent({
           ...baseIntent,
@@ -476,14 +514,21 @@ export function SendMoneyPage({
         caught.status !== 429
       ) {
         // Definitive client rejection (400, 422, etc.) where no payment was created or accepted by backend
-        if (unresolvedStore) {
-          await unresolvedStore.resolveTerminal(requestID, "RESOLVED_FAILED");
+        if (
+          await persistTerminalResolution(
+            baseIntent,
+            requestID,
+            "RESOLVED_FAILED",
+            undefined,
+            paymentError(caught),
+          )
+        ) {
+          setError(paymentError(caught));
+          setUnresolvedIntent(null);
+          setIdempotencyKey(null);
+          setClientRequestId(null);
+          setStage("form");
         }
-        setError(paymentError(caught));
-        setUnresolvedIntent(null);
-        setIdempotencyKey(null);
-        setClientRequestId(null);
-        setStage("form");
       } else {
         // Rate limit (429) or unexpected non-ApiError post-dispatch: preserve active reservation safely
         await unresolvedStore.updateProgress(
@@ -508,36 +553,103 @@ export function SendMoneyPage({
     }
   }
 
+  async function persistTerminalResolution(
+    intentContext: DurableUnresolvedIntent,
+    reqId: string,
+    outcomeState: "RESOLVED_COMPLETED" | "RESOLVED_FAILED" | "RESOLVED_REVERSED",
+    pmtId: string | undefined,
+    outcomeSummary: string,
+  ): Promise<boolean> {
+    if (!unresolvedStore) return false;
+    try {
+      await unresolvedStore.resolveTerminal(reqId, outcomeState, pmtId);
+      return true;
+    } catch {
+      const recoveryMsg = `${outcomeSummary} Local browser storage could not commit this final update. Keep this page open or click "Check status" to retry saving and release the payment lock.`;
+      setUnresolvedIntent({
+        ...intentContext,
+        ...(pmtId ? { paymentId: pmtId } : {}),
+        state: "UNCERTAIN",
+        lastError: recoveryMsg,
+      });
+      setStatusCheckError(recoveryMsg);
+      setError(recoveryMsg);
+      setStage("uncertain");
+      return false;
+    }
+  }
+
   async function checkUncertainStatus() {
     const activeKey = unresolvedIntent?.idempotencyKey ?? idempotencyKey;
     const activeRequestId = unresolvedIntent?.clientRequestId ?? clientRequestId;
     if (!activeKey || !activeRequestId || !unresolvedStore) return;
     setStatusChecking(true);
     setStatusCheckError("");
+    const currentContext: DurableUnresolvedIntent = unresolvedIntent ?? {
+      ownerUserId: unresolvedStore.getOwnerUserId(),
+      clientRequestId: activeRequestId,
+      idempotencyKey: activeKey,
+      recipient: (reviewedRecipient ?? recipient)!,
+      amountPaise: reviewedAmountPaise ?? amountPaise ?? 0,
+      amount: amount.trim(),
+      currency: "INR",
+      note: (reviewedNote || note).trim(),
+      payloadHash: "",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      state: "UNCERTAIN",
+    };
     try {
       const existing = await api.paymentByIdempotencyKey(activeKey, token);
       const outcome = classifyPaymentOutcome(existing);
 
       if (outcome === "TERMINAL_COMPLETED") {
-        await unresolvedStore.resolveTerminal(activeRequestId, "RESOLVED_COMPLETED", existing.id);
-        setUnresolvedIntent(null);
-        setPayment(existing);
-        onPaymentCompleted?.(existing);
-        setStage("result");
+        if (
+          await persistTerminalResolution(
+            currentContext,
+            activeRequestId,
+            "RESOLVED_COMPLETED",
+            existing.id,
+            "Payment completed on server.",
+          )
+        ) {
+          setUnresolvedIntent(null);
+          setPayment(existing);
+          onPaymentCompleted?.(existing);
+          setStage("result");
+        }
       } else if (outcome === "TERMINAL_FAILED") {
-        await unresolvedStore.resolveTerminal(activeRequestId, "RESOLVED_FAILED", existing.id);
-        setUnresolvedIntent(null);
-        setIdempotencyKey(null);
-        setClientRequestId(null);
-        setError(existing.failureReason || "Payment failed.");
-        setStage("form");
+        if (
+          await persistTerminalResolution(
+            currentContext,
+            activeRequestId,
+            "RESOLVED_FAILED",
+            existing.id,
+            existing.failureReason || "Payment failed.",
+          )
+        ) {
+          setUnresolvedIntent(null);
+          setIdempotencyKey(null);
+          setClientRequestId(null);
+          setError(existing.failureReason || "Payment failed.");
+          setStage("form");
+        }
       } else if (outcome === "TERMINAL_REVERSED") {
-        await unresolvedStore.resolveTerminal(activeRequestId, "RESOLVED_REVERSED", existing.id);
-        setUnresolvedIntent(null);
-        setIdempotencyKey(null);
-        setClientRequestId(null);
-        setError("Payment was reversed.");
-        setStage("form");
+        if (
+          await persistTerminalResolution(
+            currentContext,
+            activeRequestId,
+            "RESOLVED_REVERSED",
+            existing.id,
+            "Payment was reversed.",
+          )
+        ) {
+          setUnresolvedIntent(null);
+          setIdempotencyKey(null);
+          setClientRequestId(null);
+          setError("Payment was reversed.");
+          setStage("form");
+        }
       } else {
         // Non-terminal state (e.g. PROCESSING, PENDING_RECONCILIATION, COMMITTED, etc.)
         await unresolvedStore.updateProgress(activeRequestId, "PROCESSING", existing.id, 200);

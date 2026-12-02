@@ -261,9 +261,22 @@ export class DurableUnresolvedStore {
             });
           }
         };
-        request.onsuccess = () => resolve(request.result);
+        request.onsuccess = () => {
+          const db = request.result;
+          db.onclose = () => {
+            this.dbPromise = null;
+          };
+          db.onversionchange = () => {
+            db.close();
+            this.dbPromise = null;
+          };
+          resolve(db);
+        };
         request.onerror = () => {
-          this.memoryOnlyMode = true;
+          this.dbPromise = null;
+          if (this.allowMemoryFallback) {
+            this.memoryOnlyMode = true;
+          }
           const err = request.error ?? new Error("Failed to open unresolved intents IndexedDB");
           reject(this.allowMemoryFallback ? err : new StorageUnavailableError(err.message));
         };
@@ -422,14 +435,8 @@ export class DurableUnresolvedStore {
     paymentId?: string,
   ): Promise<void> {
     const now = new Date().toISOString();
-    let db: IDBDatabase | null = null;
     try {
-      db = await this.open();
-    } catch {
-      db = null;
-    }
-
-    if (db) {
+      const db = await this.open();
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(
           [ACTIVE_RESERVATIONS_STORE_NAME, UNRESOLVED_STORE_NAME],
@@ -469,6 +476,14 @@ export class DurableUnresolvedStore {
         tx.onerror = () => reject(tx.error ?? new Error("Terminal resolution transaction failed"));
         tx.onabort = () => reject(tx.error ?? new Error("Terminal resolution transaction aborted"));
       });
+    } catch (err) {
+      if (!this.allowMemoryFallback) {
+        throw err instanceof StorageUnavailableError
+          ? err
+          : new StorageUnavailableError(
+              err instanceof Error ? err.message : "IndexedDB terminal resolution failed",
+            );
+      }
     }
 
     const memExisting = this.memoryFallback.get(clientRequestId);

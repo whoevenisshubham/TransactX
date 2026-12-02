@@ -1546,4 +1546,222 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     expect(postAttempts[1].idempotencyKey).not.toBe(postAttempts[0].idempotencyKey);
     expect(postAttempts[1].clientRequestId).not.toBe(postAttempts[0].clientRequestId);
   });
+
+  // E2E-22: 409 ACCOUNT_AMBIGUOUS preserves active reservation and payment identifiers across status check and same-key retry
+  test("E2E-22: ACCOUNT_AMBIGUOUS preserves original identity across status lookup and same-key retry", async ({ page }) => {
+    const postKeys: Array<{ idempotencyKey: string | undefined; clientRequestId: string | undefined }> = [];
+    const checkedKeys: string[] = [];
+    let phase: "ambiguous" | "check-404" | "retry-settled" = "ambiguous";
+
+    await setupStandardMocks(page, {
+      postPaymentHandler: async (route, request) => {
+        const headers = request.headers();
+        postKeys.push({
+          idempotencyKey: headers["idempotency-key"],
+          clientRequestId: headers["x-request-id"],
+        });
+
+        if (phase === "ambiguous") {
+          await route.fulfill({
+            status: 409,
+            headers: { "access-control-allow-origin": "http://127.0.0.1:4173" },
+            contentType: "application/json",
+            body: JSON.stringify({
+              error: {
+                code: "ACCOUNT_AMBIGUOUS",
+                message: "your account setup needs attention before sending a payment",
+              },
+            }),
+          });
+          return;
+        }
+
+        await route.fulfill({
+          status: 201,
+          headers: { "access-control-allow-origin": "http://127.0.0.1:4173" },
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              id: "pmt-e2e22-settled",
+              amountPaise: 10000,
+              currency: "INR",
+              origin: "ONLINE",
+              state: "COMPLETED",
+              createdAt: new Date().toISOString(),
+              completedAt: new Date().toISOString(),
+              senderName: "Alice Tester",
+              senderPaymentIdentifier: "alice@transactx",
+              receiverName: "Merchant Bob",
+              receiverPaymentIdentifier: "bob@transactx",
+              direction: "SENT",
+            },
+          }),
+        });
+      },
+      idempotencyHandler: async (route, key) => {
+        checkedKeys.push(key);
+        await route.fulfill({
+          status: 404,
+          headers: { "access-control-allow-origin": "http://127.0.0.1:4173" },
+          contentType: "application/json",
+          body: JSON.stringify({ error: { code: "NOT_FOUND", message: "not found" } }),
+        });
+      },
+    });
+
+    await page.goto("/pay");
+    await page.getByLabel("Recipient TransactX payment ID").fill("bob@transactx");
+    await page.getByRole("button", { name: "Find", exact: true }).click();
+    await page.getByLabel("Amount in Indian rupees").fill("100.00");
+    await page.getByRole("button", { name: "Review payment" }).click();
+    await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
+
+    // Preserves uncertain stage and active reservation instead of clearing keys
+    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(page.getByText(/Your account setup needs attention before sending a payment/i)).toBeVisible();
+
+    let reservations = await page.evaluate(async () => {
+      return new Promise<any[]>((resolve) => {
+        const req = indexedDB.open("transactx-unresolved-intents", 2);
+        req.onsuccess = () => {
+          const tx = req.result.transaction("active-reservations", "readonly");
+          const getReq = tx.objectStore("active-reservations").getAll();
+          getReq.onsuccess = () => resolve(getReq.result);
+        };
+      });
+    });
+    expect(reservations.length).toBe(1);
+
+    // Status lookup uses original idempotency key and preserves lock when backend returns 404
+    phase = "check-404";
+    await page.getByRole("button", { name: "Check status" }).click();
+    await expect(page.getByText(/Payment not yet found on the ledger/i)).toBeVisible();
+    expect(checkedKeys).toEqual([postKeys[0].idempotencyKey!]);
+
+    // Retry once ambiguity clears must reuse exact same idempotencyKey and clientRequestId
+    phase = "retry-settled";
+    await page.getByRole("button", { name: "Try again safely" }).click();
+    await expect(page.getByRole("button", { name: "View transaction" })).toBeVisible();
+    expect(postKeys.length).toBe(2);
+    expect(postKeys[1].idempotencyKey).toBe(postKeys[0].idempotencyKey);
+    expect(postKeys[1].clientRequestId).toBe(postKeys[0].clientRequestId);
+
+    reservations = await page.evaluate(async () => {
+      return new Promise<any[]>((resolve) => {
+        const req = indexedDB.open("transactx-unresolved-intents", 2);
+        req.onsuccess = () => {
+          const tx = req.result.transaction("active-reservations", "readonly");
+          const getReq = tx.objectStore("active-reservations").getAll();
+          getReq.onsuccess = () => resolve(getReq.result);
+        };
+      });
+    });
+    expect(reservations.length).toBe(0);
+  });
+
+  // E2E-23: IndexedDB transaction failure during resolveTerminal keeps UI recoverable until retry succeeds
+  test("E2E-23: Terminal resolution preserves recoverable state when storage write fails and succeeds on Check status retry", async ({ page }) => {
+    await setupStandardMocks(page, {
+      postPaymentHandler: async (route) => {
+        await route.fulfill({
+          status: 201,
+          headers: { "access-control-allow-origin": "http://127.0.0.1:4173" },
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              id: "pmt-e2e23-settled",
+              amountPaise: 10000,
+              currency: "INR",
+              origin: "ONLINE",
+              state: "COMPLETED",
+              createdAt: new Date().toISOString(),
+              completedAt: new Date().toISOString(),
+              senderName: "Alice Tester",
+              senderPaymentIdentifier: "alice@transactx",
+              receiverName: "Merchant Bob",
+              receiverPaymentIdentifier: "bob@transactx",
+              direction: "SENT",
+            },
+          }),
+        });
+      },
+      idempotencyHandler: async (route) => {
+        await route.fulfill({
+          status: 200,
+          headers: { "access-control-allow-origin": "http://127.0.0.1:4173" },
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              id: "pmt-e2e23-settled",
+              amountPaise: 10000,
+              currency: "INR",
+              origin: "ONLINE",
+              state: "COMPLETED",
+              createdAt: new Date().toISOString(),
+              completedAt: new Date().toISOString(),
+              senderName: "Alice Tester",
+              senderPaymentIdentifier: "alice@transactx",
+              receiverName: "Merchant Bob",
+              receiverPaymentIdentifier: "bob@transactx",
+              direction: "SENT",
+            },
+          }),
+        });
+      },
+    });
+
+    // Inject one-shot failure on the second readwrite transaction (resolveTerminal after reserveActiveIntent succeeded)
+    await page.addInitScript(() => {
+      const origTx = IDBDatabase.prototype.transaction;
+      let readWriteCount = 0;
+      IDBDatabase.prototype.transaction = function (storeNames: any, mode?: IDBTransactionMode, options?: any) {
+        if (mode === "readwrite" && (Array.isArray(storeNames) ? storeNames.includes("active-reservations") : storeNames === "active-reservations")) {
+          readWriteCount += 1;
+          if (readWriteCount === 2) {
+            throw new DOMException("Simulated storage failure on terminal commit", "AbortError");
+          }
+        }
+        return origTx.call(this, storeNames, mode, options);
+      };
+    });
+
+    await page.goto("/pay");
+    await page.getByLabel("Recipient TransactX payment ID").fill("bob@transactx");
+    await page.getByRole("button", { name: "Find", exact: true }).click();
+    await page.getByLabel("Amount in Indian rupees").fill("100.00");
+    await page.getByRole("button", { name: "Review payment" }).click();
+    await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
+
+    // Must NOT report completion durably saved; stays recoverable in uncertain stage
+    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(page.getByText(/Local browser storage could not commit this final update/i)).toBeVisible();
+
+    let reservations = await page.evaluate(async () => {
+      return new Promise<any[]>((resolve) => {
+        const req = indexedDB.open("transactx-unresolved-intents", 2);
+        req.onsuccess = () => {
+          const tx = req.result.transaction("active-reservations", "readonly");
+          const getReq = tx.objectStore("active-reservations").getAll();
+          getReq.onsuccess = () => resolve(getReq.result);
+        };
+      });
+    });
+    expect(reservations.length).toBe(1);
+
+    // Retrying Check status after simulated transient failure succeeds and releases the lock
+    await page.getByRole("button", { name: "Check status" }).click();
+    await expect(page.getByRole("button", { name: "View transaction" })).toBeVisible();
+
+    reservations = await page.evaluate(async () => {
+      return new Promise<any[]>((resolve) => {
+        const req = indexedDB.open("transactx-unresolved-intents", 2);
+        req.onsuccess = () => {
+          const tx = req.result.transaction("active-reservations", "readonly");
+          const getReq = tx.objectStore("active-reservations").getAll();
+          getReq.onsuccess = () => resolve(getReq.result);
+        };
+      });
+    });
+    expect(reservations.length).toBe(0);
+  });
 });

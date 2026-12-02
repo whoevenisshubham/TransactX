@@ -96,7 +96,11 @@ describe("Milestone 20-R.2 Durable Unresolved Payment Lifecycle & Recovery", () 
   });
 
   it("P0-3: ClearResolved refuses to delete an UNCERTAIN intent", async () => {
-    const store = new DurableUnresolvedStore("user-alice", "test-db-safe-clear", undefined);
+    const store = new DurableUnresolvedStore(
+      "user-alice",
+      `test-db-safe-clear-${crypto.randomUUID()}`,
+      new IDBFactory(),
+    );
     const intent = makeMockIntent("user-alice", { state: "UNCERTAIN" });
     await store.save(intent);
 
@@ -174,7 +178,11 @@ describe("Milestone 20-R.2 Durable Unresolved Payment Lifecycle & Recovery", () 
 
   it("P0-5: Status check 200 resolves intent with payment ID", async () => {
     const originalFetch = globalThis.fetch;
-    const store = new DurableUnresolvedStore("user-alice", "test-db-status200", undefined);
+    const store = new DurableUnresolvedStore(
+      "user-alice",
+      `test-db-status200-${crypto.randomUUID()}`,
+      new IDBFactory(),
+    );
     const intent = makeMockIntent("user-alice");
     await store.save(intent);
 
@@ -467,7 +475,11 @@ describe("Milestone 20-R.3 Pre-Dispatch Reservation, Terminal States & Cross-Tab
   });
 
   it("P0-13: Delayed updateProgress(UNCERTAIN) cannot overwrite a terminal RESOLVED_COMPLETED intent", async () => {
-    const store = new DurableUnresolvedStore("user-alice", "test-db-terminal-guard", undefined);
+    const store = new DurableUnresolvedStore(
+      "user-alice",
+      `test-db-terminal-guard-${crypto.randomUUID()}`,
+      new IDBFactory(),
+    );
     const intent = makeMockIntent("user-alice");
     await store.save(intent);
     await store.resolveTerminal(intent.clientRequestId, "RESOLVED_COMPLETED", "pmt-settled-1");
@@ -530,5 +542,57 @@ describe("Milestone 20-R.3 Pre-Dispatch Reservation, Terminal States & Cross-Tab
 
     storeTabA.close();
     storeTabB.close();
+  });
+
+  it("P0-15: resolveTerminal fails closed when IndexedDB cannot open and succeeds cleanly when retried after recovery", async () => {
+    const backingFactory = new IDBFactory();
+    const dbName = `test-db-resolve-retry-${crypto.randomUUID()}`;
+
+    // Reserve initially using the working backing IDBFactory
+    const initialStore = new DurableUnresolvedStore("user-alice", dbName, backingFactory, false);
+    const intent = makeMockIntent("user-alice", { state: "DISPATCHING" });
+    await initialStore.reserveActiveIntent(intent);
+    initialStore.close();
+
+    // Simulate a subsequent session where IndexedDB fails to open during terminal resolution
+    let failOpen = true;
+    const flakyFactory = {
+      open: (name: string, version?: number) => {
+        if (failOpen) {
+          const fakeReq = {} as IDBOpenDBRequest;
+          queueMicrotask(() => {
+            fakeReq.onerror?.(new Event("error") as Event);
+          });
+          return fakeReq;
+        }
+        return backingFactory.open(name, version);
+      },
+    } as unknown as IDBFactory;
+
+    const flakyStore = new DurableUnresolvedStore("user-alice", dbName, flakyFactory, false);
+
+    await assert.rejects(
+      async () => {
+        await flakyStore.resolveTerminal(
+          intent.clientRequestId,
+          "RESOLVED_COMPLETED",
+          "pmt-retry-1",
+        );
+      },
+      (err: unknown) => err instanceof StorageUnavailableError,
+      "resolveTerminal must throw StorageUnavailableError instead of silently succeeding when IndexedDB cannot open",
+    );
+
+    // Recover IndexedDB access and verify reservation is still active in IndexedDB until retry succeeds
+    failOpen = false;
+    const stillActive = await flakyStore.getActiveReservation();
+    assert.strictEqual(stillActive?.clientRequestId, intent.clientRequestId);
+
+    // Retrying resolveTerminal on the same store instance must succeed and release the reservation
+    await flakyStore.resolveTerminal(intent.clientRequestId, "RESOLVED_COMPLETED", "pmt-retry-1");
+    assert.strictEqual(await flakyStore.getActiveReservation(), null);
+    assert.strictEqual((await flakyStore.get(intent.clientRequestId))?.state, "RESOLVED_COMPLETED");
+
+    flakyStore.close();
   });
 });
