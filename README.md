@@ -32,7 +32,7 @@ TransactX is a simulated, fault-tolerant payment reliability platform built acro
 
 - **Independent Participant Authority:** The central switch orchestrates transfers across two isolated bank schemas (`bank_a`, `bank_b`), each owning its own accounts, operation log, and hold/credit truth.
 - **Retry-Safe Ledger & Saga State:** User-scoped idempotency keys, deterministic bank operation IDs, integer paise amounts (`int64` / `BigInt`), and a balanced double-entry ledger prevent phantom debits or duplicate credits on retries.
-- **Lease-Fenced Recovery Over Silence:** Ambiguous wire timeouts stay explicitly uncertain (`RECONCILIATION_PENDING`) rather than assuming failure; a PostgreSQL-backed transactional outbox and fenced worker (`lease_epoch`) continue safely after crashes.
+- **Lease-Fenced Recovery Over Silence:** Ambiguous wire timeouts stay explicitly uncertain (`PENDING_RECONCILIATION`) rather than assuming failure; a PostgreSQL-backed transactional outbox and fenced worker (`lease_epoch`) continue safely after crashes.
 - **Accountable Evidence & Cryptographic Proofs:** Reconciliation discrepancies, integrity invariants, scoped `merkle-v1` bucket commitments, and read-only incident investigations keep missing observations and source provenance visible instead of hiding behind smoothed status badges.
 
 ---
@@ -43,7 +43,7 @@ Open **Explore demo** (`/demo`) on the hosted preview to switch between the shar
 
 | Persona / Surface | Capabilities & Reliability Guarantees | Access Boundary |
 | --- | --- | --- |
-| **Customer** (`/`, `/pay`) | View simulated INR balance (`₹9,779.46`), resolve `name@transactx` recipients, parse decimal amounts into integer paise, review receipts, and queue account-isolated offline intents in IndexedDB (`unresolvedStore`). | Own account, payments, and scoped offline queue |
+| **Customer** (`/`, `/pay`) | View simulated INR balance (`₹9,779.46`), resolve `name@transactx` recipients, parse decimal amounts into integer paise, review receipts, and queue account-isolated offline intents in IndexedDB (`OfflineIntentQueue` & `DurableUnresolvedStore`). | Own account, payments, and scoped offline queue |
 | **Merchant** (`/merchant`, `/merchant/receive`, `/merchant/settlement`) | Share `store@transactx` payment ID, generate & export SVG/PNG QR codes, monitor incoming receipts separately from awaiting-confirmation transfers, and inspect recorded settlement routes. | Merchant-owned incoming activity |
 | **Operator (`OPS_VIEWER`)** (`/console/worklist`, `/console/analytics`) | Filter the projection-backed recovery worklist, inspect central vs. participant observations, receive SSE refresh hints, view UTC measured windows, and read cited investigations. | Read-only demo viewer; mutations/chaos/reconciliation stay `ADMIN`-gated |
 | **Showcase & Playground** (`/showcase`) | Inspect 8 guided payment scenarios plus client-side interactive demos (Particle Rail Topology, Procedural Web Audio, Dot-Matrix Telemetry Sentinel, 3D Isometric Vault Cube). | Read-only illustrative scenarios |
@@ -168,7 +168,7 @@ npm run dev
 | **Backend Vet & Vuln Scan** | `cd backend && go vet ./... && govulncheck ./...` | Static Go diagnostics and dependency CVE checks |
 | **Frontend Lint & Format** | `cd frontend && npm run lint && npm run format:check` | `oxlint` rules (React/Hooks/a11y/imports) + Prettier formatting |
 | **Frontend Typecheck & Build** | `cd frontend && npm run typecheck && npm run build` | Strict TypeScript 7 (`tsc -b`) + Vite production bundle |
-| **Frontend Unit & Money Suite** | `cd frontend && npm test && npm run test:money` | 135 Node `--test` unit/invariant tests & integer-paise verification (`verify-money.mjs`) |
+| **Frontend Unit & Money Suite** | `cd frontend && npm test && npm run test:money` | 140 Node `--test` unit/invariant tests & integer-paise verification (`verify-money.mjs`) |
 | **Playwright Fixture & Offline Specs** | `cd frontend && npm run test:browser:fixtures && npm run test:browser:offline-shell` | Role boundaries, payment/QR/operator flows, a11y (`axe-core`), and offline shell |
 
 ---

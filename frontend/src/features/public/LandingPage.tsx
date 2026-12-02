@@ -39,7 +39,7 @@ const PROTOCOL_MARQUEE = [
 const EVIDENCE_BENCHMARKS = [
   {
     label: "Unit & domain invariant checks",
-    value: 134,
+    value: 140,
     suffix: "",
     note: "Money, outbox & state machines",
   },

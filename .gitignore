@@ -1,5 +1,6 @@
 .env
 .env.*
+!.env.example
 deploy/env/*.env
 deploy/env/local-staging.env
 !deploy/env/*.example

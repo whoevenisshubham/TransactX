@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Maximize2, ZoomIn, ZoomOut, RotateCcw, Play, Pause, X, GitBranch } from "lucide-react";
 import { useAudioEngine } from "../../components/effects";
@@ -227,7 +227,7 @@ export const BLUEPRINTS: BlueprintTab[] = [
         w: 160,
         h: 64,
         color: "#10b981",
-        role: "Global balance invariant invariant scan verifies zero drift.",
+        role: "Global balance invariant scan verifies zero drift.",
       },
       {
         id: "buckets",
@@ -282,22 +282,24 @@ function BlueprintCanvasSvg({
 }) {
   const focusId = hoveredNode ?? selectedNode;
   const nodeMap = new Map(blueprint.nodes.map((n) => [n.id, n]));
+  const rawPatternId = useId();
+  const patternId = `bp-dots-${rawPatternId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
   return (
     <svg
       viewBox="0 0 890 330"
       className="w-full h-full select-none"
-      role="img"
       aria-label={`${blueprint.label} interactive architecture diagram`}
     >
+      <title>{`${blueprint.label} interactive architecture diagram`}</title>
       <defs>
-        <pattern id="bp-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+        <pattern id={patternId} width="24" height="24" patternUnits="userSpaceOnUse">
           <circle cx="1.5" cy="1.5" r="1.2" fill="var(--blueprint-grid)" />
         </pattern>
       </defs>
 
       <rect width="890" height="330" fill="var(--blueprint-bg)" rx="12" />
-      <rect width="890" height="330" fill="url(#bp-dots)" rx="12" />
+      <rect width="890" height="330" fill={`url(#${patternId})`} rx="12" />
 
       <g
         transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}
@@ -315,6 +317,7 @@ function BlueprintCanvasSvg({
           const mx = (x1 + x2) / 2;
           const my = (y1 + y2) / 2 - (idx % 2 === 0 ? 18 : -18);
           const connected = !focusId || edge.from === focusId || edge.to === focusId;
+          const labelW = Math.max(84, edge.label.length * 6 + 16);
 
           return (
             <g
@@ -339,9 +342,9 @@ function BlueprintCanvasSvg({
                 )}
               </path>
               <rect
-                x={mx - 42}
+                x={mx - labelW / 2}
                 y={my - 9}
-                width="84"
+                width={labelW}
                 height="16"
                 rx="4"
                 fill="var(--bg-surface)"
@@ -378,10 +381,22 @@ function BlueprintCanvasSvg({
             <g
               key={node.id}
               transform={`translate(${node.x}, ${node.y})`}
+              role="button"
+              tabIndex={0}
+              aria-pressed={selectedNode === node.id}
+              aria-label={`Inspect ${node.label} (${node.sub})`}
               onClick={() => onSelectNode(node.id)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onSelectNode(node.id);
+                }
+              }}
               onMouseEnter={() => onHoverNode(node.id)}
               onMouseLeave={() => onHoverNode(null)}
-              className="cursor-pointer"
+              onFocus={() => onHoverNode(node.id)}
+              onBlur={() => onHoverNode(null)}
+              className="cursor-pointer focus:outline-none"
               style={{ opacity: dimmed ? 0.35 : 1, transition: "opacity 180ms" }}
             >
               <rect
@@ -702,6 +717,7 @@ export function BlueprintExplorerSection() {
                 <div className="flex gap-1.5">
                   <button
                     type="button"
+                    aria-label="Pan diagram left"
                     onClick={() => setPan((p) => ({ ...p, x: p.x - 30 }))}
                     className="px-2 py-0.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] cursor-pointer"
                   >
@@ -709,6 +725,23 @@ export function BlueprintExplorerSection() {
                   </button>
                   <button
                     type="button"
+                    aria-label="Pan diagram up"
+                    onClick={() => setPan((p) => ({ ...p, y: p.y - 24 }))}
+                    className="px-2 py-0.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] cursor-pointer"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Pan diagram down"
+                    onClick={() => setPan((p) => ({ ...p, y: p.y + 24 }))}
+                    className="px-2 py-0.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] cursor-pointer"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Pan diagram right"
                     onClick={() => setPan((p) => ({ ...p, x: p.x + 30 }))}
                     className="px-2 py-0.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] cursor-pointer"
                   >
