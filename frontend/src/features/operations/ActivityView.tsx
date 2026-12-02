@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
 import { Button, InlineError, PageHeader } from "../../components";
 import type { ActivityEvent } from "./types";
@@ -11,24 +11,30 @@ export function ActivityView({ token, liveRevision }: { token: string; liveRevis
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  function loadEvents(offset = 0, append = false) {
-    setLoading(true);
-    setError("");
-    api
-      .opsActivity(token, 50, offset)
-      .then((page) => {
-        setEvents((current) => (append ? [...current, ...(page.items ?? [])] : (page.items ?? [])));
-        setNextOffset(page.nextOffset);
-      })
-      .catch((err) => {
-        setError(err instanceof Error ? err.message : "Failed to load operational activity.");
-      })
-      .finally(() => setLoading(false));
-  }
+  const loadEvents = useCallback(
+    (offset = 0, append = false) => {
+      setLoading(true);
+      setError("");
+      api
+        .opsActivity(token, 50, offset)
+        .then((page) => {
+          setEvents((current) =>
+            append ? [...current, ...(page.items ?? [])] : (page.items ?? []),
+          );
+          setNextOffset(page.nextOffset);
+        })
+        .catch((err) => {
+          setError(err instanceof Error ? err.message : "Failed to load operational activity.");
+        })
+        .finally(() => setLoading(false));
+    },
+    [token],
+  );
 
   useEffect(() => {
-    loadEvents(0, false);
-  }, [token, liveRevision]);
+    const timer = window.setTimeout(() => loadEvents(0, false), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadEvents, liveRevision]);
 
   return (
     <>
@@ -55,10 +61,10 @@ export function ActivityView({ token, liveRevision }: { token: string; liveRevis
         </div>
       ) : (
         <section className="section-block">
-          <div
+          <section
             className="console-table-wrap"
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard focus required for horizontally scrollable overflow table
             tabIndex={0}
-            role="region"
             aria-label="Operational evidence table"
           >
             <table className="console-table">
@@ -106,7 +112,7 @@ export function ActivityView({ token, liveRevision }: { token: string; liveRevis
                 ))}
               </tbody>
             </table>
-          </div>
+          </section>
         </section>
       )}
       {nextOffset !== undefined && (

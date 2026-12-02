@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../api";
 import { Button, InlineError, PageHeader } from "../../components";
 import { DotSentinel } from "../../components/effects";
@@ -24,7 +24,7 @@ export function ReconciliationView({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     try {
       const page = await api.opsReconciliationRuns(token);
       setRuns(page.items ?? []);
@@ -32,11 +32,12 @@ export function ReconciliationView({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load reconciliation history.");
     }
-  }
+  }, [token]);
 
   useEffect(() => {
-    void refresh();
-  }, [token, liveRevision]);
+    const timer = window.setTimeout(() => void refresh(), 0);
+    return () => window.clearTimeout(timer);
+  }, [refresh, liveRevision]);
 
   const discrepancyGeneration = useRef(0);
 
@@ -139,10 +140,10 @@ export function ReconciliationView({
         </Button>
         {runs.length === 0 && <p>No reconciliation runs recorded.</p>}
         {runs.length > 0 && (
-          <div
+          <section
             className="console-table-wrap"
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard focus required for horizontally scrollable overflow table
             tabIndex={0}
-            role="region"
             aria-label="Operational evidence table"
           >
             <table className="console-table">
@@ -187,7 +188,7 @@ export function ReconciliationView({
                 ))}
               </tbody>
             </table>
-          </div>
+          </section>
         )}
       </div>
 
@@ -285,10 +286,10 @@ export function ReconciliationView({
                   discrepancies
                 </p>
               )}
-              <div
+              <section
                 className="console-table-wrap mb-3"
+                // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard focus required for horizontally scrollable overflow table
                 tabIndex={0}
-                role="region"
                 aria-label="Reconciliation discrepancies"
               >
                 <table className="console-table">
@@ -315,7 +316,7 @@ export function ReconciliationView({
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </section>
               <div className="flex gap-2 mt-4 items-center">
                 <Button
                   type="button"

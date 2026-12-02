@@ -133,7 +133,7 @@ export function OperationsShell({
 
   return (
     <WorkspaceShell
-      role="operations"
+      workspace="operations"
       roleLabel={user.role === "OPS_VIEWER" ? "Read-only viewer" : "Private operator"}
       roleBadgeClassName="console-badge-role"
       shellClassName="console-shell reset-workspace reset-operations reset-expanded"

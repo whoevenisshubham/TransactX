@@ -134,14 +134,13 @@ export function AnimatedCounter({
 
   useEffect(() => {
     if (reduce) {
-      setDisplay(value);
       return;
     }
 
     const node = ref.current;
     if (!node || typeof IntersectionObserver === "undefined") {
-      setDisplay(value);
-      return;
+      const raf = requestAnimationFrame(() => setDisplay(value));
+      return () => cancelAnimationFrame(raf);
     }
 
     let rafId = 0;
@@ -175,13 +174,14 @@ export function AnimatedCounter({
     };
   }, [value, reduce, durationMs]);
 
+  const shownValue = reduce ? value : display;
   const formatted =
     decimals > 0
-      ? display.toLocaleString("en-IN", {
+      ? shownValue.toLocaleString("en-IN", {
           minimumFractionDigits: decimals,
           maximumFractionDigits: decimals,
         })
-      : Math.round(display).toLocaleString("en-IN");
+      : Math.round(shownValue).toLocaleString("en-IN");
 
   return (
     <span ref={ref} className={`tabular-nums ${className}`}>
@@ -233,12 +233,17 @@ export function ScrambleText({
     }, 28);
   };
 
-  useEffect(() => {
+  const [prevText, setPrevText] = useState(text);
+  if (text !== prevText) {
+    setPrevText(text);
     setRendered(text);
+  }
+
+  useEffect(() => {
     return () => {
       if (timerRef.current) window.clearInterval(timerRef.current);
     };
-  }, [text]);
+  }, []);
 
   return (
     <span className={className} onMouseEnter={scrambleOnHover ? trigger : undefined}>

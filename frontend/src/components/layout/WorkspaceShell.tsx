@@ -19,7 +19,7 @@ export interface WorkspaceNavGroup {
 }
 
 export interface WorkspaceShellProps {
-  role: "customer" | "merchant" | "operations";
+  workspace: "customer" | "merchant" | "operations";
   roleLabel: string;
   roleBadgeClassName?: string;
   shellClassName: string;
@@ -36,7 +36,7 @@ export interface WorkspaceShellProps {
 }
 
 export function WorkspaceShell({
-  role,
+  workspace,
   roleLabel,
   roleBadgeClassName = "customer-tag",
   shellClassName,
@@ -56,10 +56,10 @@ export function WorkspaceShell({
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
   const hasBottomNav =
-    role !== "operations" && Boolean(bottomNavItems && bottomNavItems.length > 0);
+    workspace !== "operations" && Boolean(bottomNavItems && bottomNavItems.length > 0);
   const displayName =
     user?.name ??
-    (role === "merchant" ? "Merchant" : role === "operations" ? "Operator" : "Customer");
+    (workspace === "merchant" ? "Merchant" : workspace === "operations" ? "Operator" : "Customer");
 
   function openDrawer() {
     dialogRef.current?.showModal();
@@ -80,7 +80,7 @@ export function WorkspaceShell({
   return (
     <div
       className={`tx-shell product-shell ${shellClassName}`.trim()}
-      data-role={role}
+      data-role={workspace}
       data-collapsed={collapsed ? "true" : "false"}
       data-has-bottom-nav={hasBottomNav ? "true" : "false"}
     >
@@ -244,7 +244,7 @@ export function WorkspaceShell({
 
       {/* Phone-only (< 640px) Bottom Nav for Customer & Merchant */}
       {hasBottomNav && bottomNavItems && (
-        <nav className="tx-bottom-nav" aria-label={`Mobile ${role} navigation`}>
+        <nav className="tx-bottom-nav" aria-label={`Mobile ${workspace} navigation`}>
           {bottomNavItems.map((item) => (
             <button
               key={item.id}

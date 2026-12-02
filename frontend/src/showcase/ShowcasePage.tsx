@@ -160,10 +160,10 @@ export function ShowcasePage() {
                 Amounts and timestamps vary deterministically; the explanatory sequence is shared.
                 These records never enter live metrics or model calibration.
               </p>
-              <div
+              <section
                 className="showcase-record-scroll"
-                role="region"
                 aria-label="Example record table"
+                // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard focus required for horizontally scrollable scenario record table
                 tabIndex={0}
               >
                 <table>
@@ -217,7 +217,7 @@ export function ShowcasePage() {
                     })}
                   </tbody>
                 </table>
-              </div>
+              </section>
               <div className="showcase-pagination">
                 <button
                   type="button"

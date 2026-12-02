@@ -67,13 +67,7 @@ function App() {
 
   // When a token arrives, fetch the user's role from the server.
   useEffect(() => {
-    if (["/showcase", "/auth/callback"].includes(window.location.pathname)) return;
-    if (!token) {
-      setUser(null);
-      setOfflineUser(null);
-      setOfflineMode(false);
-      return;
-    }
+    if (["/showcase", "/auth/callback"].includes(window.location.pathname) || !token) return;
     let active = true;
     let generation = 0;
     const verify = () => {

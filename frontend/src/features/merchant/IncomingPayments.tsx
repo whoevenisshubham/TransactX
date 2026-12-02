@@ -92,6 +92,7 @@ export function IncomingPayments({ payments, onRefresh }: IncomingPaymentsProps)
               <tbody>
                 {filtered.map((payment) => (
                   <tr key={payment.id}>
+                    {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- <td> cell is associated with <th scope="col"> and wraps text spans */}
                     <td data-label="Customer">
                       <span className="receipt-customer">
                         <strong>{payment.senderName}</strong>
@@ -105,6 +106,7 @@ export function IncomingPayments({ payments, onRefresh }: IncomingPaymentsProps)
                       <StatusBadge state={payment.state} />
                     </td>
                     <td data-label="Recorded">{formatDate(payment.createdAt)}</td>
+                    {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- <td> wraps native <details>/<summary> labelled by "View receipt" */}
                     <td data-label="Details">
                       <details>
                         <summary>View receipt</summary>

@@ -613,18 +613,21 @@ export function BlueprintExplorerSection() {
       {modalOpen &&
         typeof document !== "undefined" &&
         createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Expanded system architecture blueprint explorer"
-            className="fixed inset-0 z-50 flex flex-col bg-[#060911]/85 p-4 sm:p-6 backdrop-blur-md"
-            onClick={() => setModalOpen(false)}
-          >
+          <div className="fixed inset-0 z-50 flex flex-col bg-[#060911]/85 p-4 sm:p-6 backdrop-blur-md">
+            <button
+              type="button"
+              aria-label="Dismiss expanded explorer"
+              tabIndex={-1}
+              className="fixed inset-0 border-0 bg-transparent p-0 cursor-default"
+              onClick={() => setModalOpen(false)}
+            />
             <div
               ref={modalContainerRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Expanded system architecture blueprint explorer"
               tabIndex={-1}
-              className="mx-auto flex w-full max-w-6xl flex-1 flex-col rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--shadow-modal)] overflow-hidden focus:outline-none"
-              onClick={(e) => e.stopPropagation()}
+              className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--shadow-modal)] overflow-hidden focus:outline-none"
             >
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3">
                 <div className="flex items-center gap-3">

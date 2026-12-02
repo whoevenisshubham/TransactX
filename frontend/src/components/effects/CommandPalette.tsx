@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Command,
   ArrowRight,
@@ -47,14 +47,22 @@ export function CommandPalette() {
   const { sfxEnabled, toggleSfx, play } = useAudioEngine();
 
   useEffect(() => {
-    const onOpenRequest = () => setOpen(true);
+    const onOpenRequest = () => {
+      setQuery("");
+      setActiveIndex(0);
+      setOpen(true);
+    };
 
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setOpen((prev) => {
           const next = !prev;
-          if (next) play("modal");
+          if (next) {
+            setQuery("");
+            setActiveIndex(0);
+            play("modal");
+          }
           return next;
         });
         return;
@@ -95,17 +103,18 @@ export function CommandPalette() {
 
   useEffect(() => {
     if (!open) return;
-    setQuery("");
-    setActiveIndex(0);
     const timer = window.setTimeout(() => inputRef.current?.focus(), 20);
     return () => window.clearTimeout(timer);
   }, [open]);
 
-  const navigate = (path: string) => {
-    setOpen(false);
-    play("tab");
-    window.location.assign(path);
-  };
+  const navigate = useCallback(
+    (path: string) => {
+      setOpen(false);
+      play("tab");
+      window.location.assign(path);
+    },
+    [play],
+  );
 
   const items: CommandItem[] = useMemo(
     () => [
@@ -201,7 +210,7 @@ export function CommandPalette() {
         },
       },
     ],
-    [play, resolvedTheme, setTheme, sfxEnabled, toggleSfx],
+    [navigate, play, resolvedTheme, setTheme, sfxEnabled, toggleSfx],
   );
 
   const filtered = useMemo(() => {
@@ -218,16 +227,19 @@ export function CommandPalette() {
   if (!open) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="TransactX command palette"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[#060911]/70 px-4 pt-[12vh] backdrop-blur-md"
-      onClick={() => setOpen(false)}
-    >
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-[#060911]/70 px-4 pt-[12vh] backdrop-blur-md">
+      <button
+        type="button"
+        aria-label="Dismiss palette"
+        tabIndex={-1}
+        className="fixed inset-0 border-0 bg-transparent p-0 cursor-default"
+        onClick={() => setOpen(false)}
+      />
       <div
-        className="w-full max-w-lg rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--shadow-modal)] overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="TransactX command palette"
+        className="relative z-10 w-full max-w-lg rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--shadow-modal)] overflow-hidden"
       >
         <div className="flex items-center gap-3 border-b border-[var(--border-hairline)] px-4 py-3">
           <Command className="w-4 h-4 text-[var(--text-tertiary)] shrink-0" aria-hidden="true" />

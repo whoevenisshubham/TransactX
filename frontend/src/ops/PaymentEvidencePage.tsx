@@ -44,7 +44,10 @@ export function PaymentEvidencePage({
     [paymentId, token],
   );
   const attempts = useResource(paymentId, loadAttempts);
+  const { refresh: refreshDetail } = detail;
+  const { refresh: refreshAttempts } = attempts;
 
+  const [prevPaymentId, setPrevPaymentId] = useState(paymentId);
   const [reason, setReason] = useState("");
   const [recheckStatus, setRecheckStatus] = useState<string | null>(null);
   const [recheckError, setRecheckError] = useState<string | null>(null);
@@ -57,32 +60,33 @@ export function PaymentEvidencePage({
   );
   const recheckAttempt = useRef<{ paymentId: string; reason: string; key: string } | null>(null);
 
-  useEffect(() => {
-    if (!liveRevision || document.hidden) return;
-    const timer = window.setTimeout(() => {
-      detail.refresh();
-      attempts.refresh();
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [liveRevision, detail.refresh, attempts.refresh]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (!document.hidden) {
-        detail.refresh();
-        attempts.refresh();
-      }
-    }, 15000);
-    return () => window.clearInterval(timer);
-  }, [detail.refresh, attempts.refresh]);
-
-  useEffect(() => {
+  if (paymentId !== prevPaymentId) {
+    setPrevPaymentId(paymentId);
     setReason("");
     setRecheckStatus(null);
     setRecheckError(null);
     setExportError(null);
     setExportedAt(null);
-  }, [paymentId]);
+  }
+
+  useEffect(() => {
+    if (!liveRevision || document.hidden) return;
+    const timer = window.setTimeout(() => {
+      refreshDetail();
+      refreshAttempts();
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [liveRevision, refreshDetail, refreshAttempts]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!document.hidden) {
+        refreshDetail();
+        refreshAttempts();
+      }
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [refreshDetail, refreshAttempts]);
 
   const evidence = detail.key === paymentId ? detail.data : null;
   const attemptPage = attempts.key === paymentId ? attempts.data : null;

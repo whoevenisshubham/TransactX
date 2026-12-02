@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api } from "../../api";
 import { Button, InlineError, PageHeader } from "../../components";
@@ -18,14 +18,14 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
   const [feedback, setFeedback] = useState("");
   const { play } = useAudioEngine();
 
-  const [scenarioId, setScenarioId] = useState(`chaos-${Date.now().toString(36)}`);
+  const [scenarioId, setScenarioId] = useState(() => `chaos-${Date.now().toString(36)}`);
   const [targetId, setTargetId] = useState("");
   const [faultType, setFaultType] = useState<ChaosFaultType>("BANK_OUTAGE");
   const [durationMs, setDurationMs] = useState(30000);
   const [latencyMs, setLatencyMs] = useState(1500);
   const [dropRate, setDropRate] = useState(0.5);
 
-  function loadData() {
+  const loadData = useCallback(() => {
     setLoading(true);
     setError("");
     Promise.all([api.opsChaosScenarios(token), api.opsCircuits(token).catch(() => ({}))])
@@ -41,11 +41,12 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load chaos status."))
       .finally(() => setLoading(false));
-  }
+  }, [token]);
 
   useEffect(() => {
-    loadData();
-  }, [token, liveRevision]);
+    const timer = window.setTimeout(() => loadData(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadData, liveRevision]);
 
   function handleStart(e: React.FormEvent) {
     e.preventDefault();
@@ -313,10 +314,10 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
                 </p>
               </div>
             ) : (
-              <div
+              <section
                 className="console-table-wrap"
+                // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard focus required for horizontally scrollable overflow table
                 tabIndex={0}
-                role="region"
                 aria-label="Operational evidence table"
               >
                 <table className="console-table">
@@ -361,7 +362,7 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </section>
             )}
           </section>
 
@@ -373,10 +374,10 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
                   <h2>Historical Scenarios</h2>
                 </div>
               </div>
-              <div
+              <section
                 className="console-table-wrap"
+                // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard focus required for horizontally scrollable overflow table
                 tabIndex={0}
-                role="region"
                 aria-label="Operational evidence table"
               >
                 <table className="console-table">
@@ -409,7 +410,7 @@ export function ChaosView({ token, liveRevision }: { token: string; liveRevision
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </section>
             </section>
           )}
         </>

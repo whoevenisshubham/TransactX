@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../api";
 import { Button, InlineError, PageHeader } from "../../components";
 import type {
@@ -36,7 +36,7 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
   const verifyGenRef = useRef(0);
   const detailGenRef = useRef(0);
 
-  async function loadIntegrity() {
+  const loadIntegrity = useCallback(async () => {
     try {
       const status = await api.opsIntegrityStatus(token);
       setIntegrityRuns(status.runs ?? []);
@@ -56,11 +56,12 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
     } catch (err) {
       setIntegrityError(err instanceof Error ? err.message : "Could not load integrity state.");
     }
-  }
+  }, [token]);
 
   useEffect(() => {
-    void loadIntegrity();
-  }, [token, liveRevision]);
+    const timer = window.setTimeout(() => void loadIntegrity(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadIntegrity, liveRevision]);
 
   async function runIntegrity() {
     setChecking(true);

@@ -1,15 +1,20 @@
+import { useState } from "react";
 import { DotSentinel, SpotlightCard } from "../components/effects";
 import type { HealthSnapshot } from "../types";
 
 export function HealthObservationCard({
   targetId,
   snapshot,
+  nowMs,
 }: {
   targetId: string;
   snapshot: HealthSnapshot | null;
+  nowMs?: number;
 }) {
+  const [mountNowMs] = useState(() => Date.now());
+  const referenceNowMs = nowMs ?? mountNowMs;
   const measured = snapshot !== null && snapshot.sampleCount > 0;
-  const old = measured && Date.now() - Date.parse(snapshot.computedAt) > 5 * 60 * 1000;
+  const old = measured && referenceNowMs - Date.parse(snapshot.computedAt) > 5 * 60 * 1000;
   const pct = measured ? Math.max(0, Math.min(100, snapshot.score * 100)) : 0;
   const filledSegments = Math.round(pct / 10);
   const accent =

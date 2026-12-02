@@ -52,22 +52,37 @@ export function SendMoneyPage({
   unresolvedIntent: initialUnresolvedIntent,
   storeStatus,
 }: SendMoneyPageProps) {
+  const [prevInitialIntent, setPrevInitialIntent] = useState<
+    DurableUnresolvedIntent | null | undefined
+  >(() => initialUnresolvedIntent);
   const [stage, setStage] = useState<
     "form" | "confirm" | "processing" | "result" | "uncertain" | "queued"
-  >("form");
-  const [recipientInput, setRecipientInput] = useState("");
-  const [recipient, setRecipient] = useState<Recipient | null>(null);
+  >(() => (initialUnresolvedIntent ? "uncertain" : "form"));
+  const [recipientInput, setRecipientInput] = useState(
+    () => initialUnresolvedIntent?.recipient.paymentIdentifier ?? "",
+  );
+  const [recipient, setRecipient] = useState<Recipient | null>(
+    () => initialUnresolvedIntent?.recipient ?? null,
+  );
   const [reviewedRecipient, setReviewedRecipient] = useState<Recipient | null>(null);
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState(() =>
+    initialUnresolvedIntent
+      ? initialUnresolvedIntent.amount || (initialUnresolvedIntent.amountPaise / 100).toFixed(2)
+      : "",
+  );
   const [reviewedAmountPaise, setReviewedAmountPaise] = useState<number | null>(null);
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(() => initialUnresolvedIntent?.note ?? "");
   const [reviewedNote, setReviewedNote] = useState<string>("");
   const [lookupBusy, setLookupBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [payment, setPayment] = useState<Payment | null>(null);
-  const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
-  const [clientRequestId, setClientRequestId] = useState<string | null>(null);
+  const [idempotencyKey, setIdempotencyKey] = useState<string | null>(
+    () => initialUnresolvedIntent?.idempotencyKey ?? null,
+  );
+  const [clientRequestId, setClientRequestId] = useState<string | null>(
+    () => initialUnresolvedIntent?.clientRequestId ?? null,
+  );
   const [unresolvedIntent, setUnresolvedIntent] = useState<DurableUnresolvedIntent | null>(
     initialUnresolvedIntent ?? null,
   );
@@ -76,9 +91,9 @@ export function SendMoneyPage({
   const submitLock = useRef(false);
   const lookupGeneration = useRef(0);
 
-  useEffect(() => {
-    if (submitLock.current) return;
-    if (initialUnresolvedIntent) {
+  if (initialUnresolvedIntent !== prevInitialIntent) {
+    setPrevInitialIntent(initialUnresolvedIntent);
+    if (initialUnresolvedIntent && !busy && stage !== "processing") {
       setUnresolvedIntent(initialUnresolvedIntent);
       setRecipient(initialUnresolvedIntent.recipient);
       setRecipientInput(initialUnresolvedIntent.recipient.paymentIdentifier);
@@ -89,27 +104,30 @@ export function SendMoneyPage({
       setIdempotencyKey(initialUnresolvedIntent.idempotencyKey);
       setClientRequestId(initialUnresolvedIntent.clientRequestId);
       setStage("uncertain");
-    } else if (unresolvedStore) {
-      let cancelled = false;
-      void unresolvedStore
-        .getActive()
-        .then((active) => {
-          if (!cancelled && active) {
-            setUnresolvedIntent(active);
-            setRecipient(active.recipient);
-            setRecipientInput(active.recipient.paymentIdentifier);
-            setAmount(active.amount || (active.amountPaise / 100).toFixed(2));
-            setNote(active.note);
-            setIdempotencyKey(active.idempotencyKey);
-            setClientRequestId(active.clientRequestId);
-            setStage("uncertain");
-          }
-        })
-        .catch(() => undefined);
-      return () => {
-        cancelled = true;
-      };
     }
+  }
+
+  useEffect(() => {
+    if (submitLock.current || initialUnresolvedIntent || !unresolvedStore) return;
+    let cancelled = false;
+    void unresolvedStore
+      .getActive()
+      .then((active) => {
+        if (!cancelled && active && !submitLock.current) {
+          setUnresolvedIntent(active);
+          setRecipient(active.recipient);
+          setRecipientInput(active.recipient.paymentIdentifier);
+          setAmount(active.amount || (active.amountPaise / 100).toFixed(2));
+          setNote(active.note);
+          setIdempotencyKey(active.idempotencyKey);
+          setClientRequestId(active.clientRequestId);
+          setStage("uncertain");
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, [initialUnresolvedIntent, unresolvedStore]);
 
   const amountPaise = parsePaise(amount);

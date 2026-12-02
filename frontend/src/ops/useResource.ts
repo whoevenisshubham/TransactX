@@ -26,21 +26,28 @@ export function useResource<T>(key: string, load: (signal: AbortSignal) => Promi
   });
   const refresh = useCallback(() => setRevision((current) => current + 1), []);
 
+  const [prevKey, setPrevKey] = useState(key);
+  const [prevRev, setPrevRev] = useState(revision);
+  const [prevLoad, setPrevLoad] = useState(() => load);
+  if (key !== prevKey || revision !== prevRev || load !== prevLoad) {
+    setPrevKey(key);
+    setPrevRev(revision);
+    setPrevLoad(() => load);
+    const prior = resource.key === key ? resource.data : null;
+    setResource({
+      key,
+      data: prior,
+      loading: prior === null,
+      refreshing: prior !== null,
+      stale: prior !== null,
+      error: null,
+      fetchedAt: prior === null ? null : resource.fetchedAt,
+      revision,
+    });
+  }
+
   useEffect(() => {
     const controller = new AbortController();
-    setResource((previous) => {
-      const prior = previous.key === key ? previous.data : null;
-      return {
-        key,
-        data: prior,
-        loading: prior === null,
-        refreshing: prior !== null,
-        stale: prior !== null,
-        error: null,
-        fetchedAt: prior === null ? null : previous.fetchedAt,
-        revision,
-      };
-    });
     load(controller.signal)
       .then((data) => {
         if (!controller.signal.aborted)

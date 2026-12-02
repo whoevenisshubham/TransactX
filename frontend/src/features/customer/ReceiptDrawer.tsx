@@ -17,14 +17,20 @@ import type { Payment } from "../../types";
 import type { ReceiptDrawerProps } from "./types";
 
 export function ReceiptDrawer({ paymentID, token, onNavigate }: ReceiptDrawerProps) {
+  const [prevPaymentID, setPrevPaymentID] = useState(paymentID);
   const [payment, setPayment] = useState<Payment | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let active = true;
+  if (paymentID !== prevPaymentID) {
+    setPrevPaymentID(paymentID);
+    setPayment(null);
     setLoading(true);
     setError("");
+  }
+
+  useEffect(() => {
+    let active = true;
     api
       .payment(paymentID, token)
       .then((p) => {

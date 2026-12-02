@@ -126,9 +126,9 @@ function WindowChart({ group, metric }: { group: Series; metric: "rates" | "late
           No measured {metric === "rates" ? "rate" : "latency"} is available in these windows.
         </p>
       ) : (
-        <div
+        <section
           className="analytics-chart-scroll"
-          role="region"
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard focus required for horizontally scrollable overflow region
           tabIndex={0}
           aria-label={`${title} chart; scroll horizontally if needed`}
         >
@@ -136,7 +136,6 @@ function WindowChart({ group, metric }: { group: Series; metric: "rates" | "late
             viewBox="0 0 600 210"
             role="img"
             aria-label={`${title}, ${group.title}. Actual observation intervals in UTC. Dashed markers mean unavailable; see the measured-windows table for values.`}
-            onMouseLeave={() => setHoveredItem(null)}
           >
             {[0, 0.5, 1].map((fraction) => (
               <g key={fraction}>
@@ -165,6 +164,7 @@ function WindowChart({ group, metric }: { group: Series; metric: "rates" | "late
                 <g
                   key={item.id}
                   onMouseEnter={() => setHoveredItem(item)}
+                  onMouseLeave={() => setHoveredItem(null)}
                   style={{
                     opacity: hoveredItem && !isHovered ? 0.55 : 1,
                     transition: "opacity 150ms ease",
@@ -238,7 +238,7 @@ function WindowChart({ group, metric }: { group: Series; metric: "rates" | "late
               {new Date(to).toISOString().slice(5, 16).replace("T", " ")} UTC
             </text>
           </svg>
-        </div>
+        </section>
       )}
       <div className="chart-legend">
         <span>

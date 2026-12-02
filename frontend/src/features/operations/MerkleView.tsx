@@ -255,10 +255,6 @@ function MerkleNodeBranch({
             ? "border-[var(--border-active)]"
             : "border-[var(--border-hairline)]"
       }`}
-      onClick={(e) => {
-        e.stopPropagation();
-        onSelectPath(node.ref.Path);
-      }}
       style={{
         background: "var(--bg-surface-raised)",
         padding: "0.75rem 1rem",
@@ -268,9 +264,14 @@ function MerkleNodeBranch({
     >
       <div className="console-spec-item">
         <span className="console-spec-label">Depth / path</span>
-        <span className="console-spec-val mono">
+        <button
+          type="button"
+          aria-pressed={isSelected}
+          className="console-spec-val mono text-left bg-transparent border-0 p-0 cursor-pointer hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] rounded"
+          onClick={() => onSelectPath(node.ref.Path)}
+        >
           {depth} · {node.ref.Path}
-        </span>
+        </button>
       </div>
       <div className="console-spec-item">
         <span className="console-spec-label">Parent</span>

@@ -214,6 +214,7 @@ export function ArchitecturalPillars() {
                 <span>read-only specification</span>
               </div>
               <pre
+                // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard focus required for horizontally scrollable code preview
                 tabIndex={0}
                 aria-label={`${current.artifactTitle} code preview`}
                 className="p-4 text-xs font-mono leading-relaxed overflow-x-auto m-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)]"

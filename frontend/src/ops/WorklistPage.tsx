@@ -29,33 +29,40 @@ export function WorklistPage({
   const filters = locationState.filters;
   const key = worklistSearch(filters);
   const load = useCallback(
-    (signal: AbortSignal) => liveOpsClient.worklist(filters, token, signal),
+    (signal: AbortSignal) =>
+      liveOpsClient.worklist(parseWorklistFilters(key).filters, token, signal),
     [key, token],
   );
   const resource = useResource(key, load);
+  const { refresh: refreshWorklist } = resource;
 
   useEffect(() => {
-    const onPop = () => setLocationState(parseWorklistFilters(window.location.search));
+    const onPop = () => {
+      const nextState = parseWorklistFilters(window.location.search);
+      setLocationState(nextState);
+      setDraft(nextState.filters);
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
-  useEffect(() => setDraft(filters), [key]);
   useEffect(() => {
     if (!liveRevision || document.hidden) return;
-    const timer = window.setTimeout(resource.refresh, 350);
+    const timer = window.setTimeout(refreshWorklist, 350);
     return () => window.clearTimeout(timer);
-  }, [liveRevision, resource.refresh]);
+  }, [liveRevision, refreshWorklist]);
   useEffect(() => {
     const timer = window.setInterval(() => {
-      if (!document.hidden) resource.refresh();
+      if (!document.hidden) refreshWorklist();
     }, 15000);
     return () => window.clearInterval(timer);
-  }, [resource.refresh]);
+  }, [refreshWorklist]);
 
   function navigateFilters(next: WorklistFilters) {
     const nextSearch = worklistSearch(next);
     window.history.pushState({}, "", `/console/worklist${nextSearch}`);
-    setLocationState(parseWorklistFilters(nextSearch));
+    const parsed = parseWorklistFilters(nextSearch);
+    setLocationState(parsed);
+    setDraft(parsed.filters);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { api } from "../../api";
 import { Button, InlineError, PageHeader } from "../../components";
@@ -23,7 +23,7 @@ export function RoutingView({ token, liveRevision }: { token: string; liveRevisi
   const [error, setError] = useState("");
   const { play } = useAudioEngine();
 
-  function loadDistribution() {
+  const loadDistribution = useCallback(() => {
     const generation = ++distributionGeneration.current;
     api
       .opsRoutingDistribution(token)
@@ -40,9 +40,9 @@ export function RoutingView({ token, liveRevision }: { token: string; liveRevisi
           );
         }
       });
-  }
+  }, [token]);
 
-  function loadCircuits() {
+  const loadCircuits = useCallback(() => {
     const generation = ++circuitGeneration.current;
     setLoading(true);
     setError("");
@@ -52,8 +52,8 @@ export function RoutingView({ token, liveRevision }: { token: string; liveRevisi
         if (generation === circuitGeneration.current) {
           setCircuits(map);
           const keys = Object.keys(map);
-          if (keys.length > 0 && !keys.includes(selectedTarget)) {
-            setSelectedTarget(keys[0]);
+          if (keys.length > 0) {
+            setSelectedTarget((prev) => (keys.includes(prev) ? prev : keys[0]));
           }
         }
       })
@@ -65,44 +65,49 @@ export function RoutingView({ token, liveRevision }: { token: string; liveRevisi
       .finally(() => {
         if (generation === circuitGeneration.current) setLoading(false);
       });
-  }
+  }, [token]);
 
-  function loadEvents(target: string) {
-    const generation = ++eventGeneration.current;
-    if (eventTarget.current !== target) setEvents([]);
-    eventTarget.current = target;
-    setEventsLoading(true);
-    setEventsError("");
-    api
-      .opsCircuitEvents(target, token)
-      .then((values) => {
-        if (generation === eventGeneration.current) setEvents(values);
-      })
-      .catch((failure) => {
-        if (generation === eventGeneration.current) {
-          setEventsError(
-            failure instanceof Error ? failure.message : "Circuit history unavailable.",
-          );
-        }
-      })
-      .finally(() => {
-        if (generation === eventGeneration.current) setEventsLoading(false);
-      });
-  }
-
-  useEffect(() => {
-    loadDistribution();
-  }, [token, liveRevision]);
-
-  useEffect(() => {
-    loadCircuits();
-  }, [token, liveRevision]);
+  const loadEvents = useCallback(
+    (target: string) => {
+      const generation = ++eventGeneration.current;
+      if (eventTarget.current !== target) setEvents([]);
+      eventTarget.current = target;
+      setEventsLoading(true);
+      setEventsError("");
+      api
+        .opsCircuitEvents(target, token)
+        .then((values) => {
+          if (generation === eventGeneration.current) setEvents(values);
+        })
+        .catch((failure) => {
+          if (generation === eventGeneration.current) {
+            setEventsError(
+              failure instanceof Error ? failure.message : "Circuit history unavailable.",
+            );
+          }
+        })
+        .finally(() => {
+          if (generation === eventGeneration.current) setEventsLoading(false);
+        });
+    },
+    [token],
+  );
 
   useEffect(() => {
-    if (selectedTarget) {
-      loadEvents(selectedTarget);
-    }
-  }, [selectedTarget, token, liveRevision]);
+    const timer = window.setTimeout(() => loadDistribution(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadDistribution, liveRevision]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => loadCircuits(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadCircuits, liveRevision]);
+
+  useEffect(() => {
+    if (!selectedTarget) return;
+    const timer = window.setTimeout(() => loadEvents(selectedTarget), 0);
+    return () => window.clearTimeout(timer);
+  }, [selectedTarget, loadEvents, liveRevision]);
 
   const targetKeys = Object.keys(circuits);
   const currentCircuit = circuits[selectedTarget];
@@ -357,59 +362,61 @@ export function RoutingView({ token, liveRevision }: { token: string; liveRevisi
                 </p>
               </div>
             ) : (
-              <div
-                className="console-table-wrap"
-                tabIndex={0}
-                role="region"
-                aria-label="Operational evidence table"
-              >
-                <table className="console-table">
-                  <thead>
-                    <tr>
-                      <th>Time</th>
-                      <th>Transition</th>
-                      <th>Reason Code</th>
-                      <th>Failures</th>
-                      <th>Timeouts</th>
-                      <th>Step</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {events.map((ev, i) => (
-                      <tr key={ev.id ?? i}>
-                        <td className="mono">{formatIso(ev.transitionedAt)}</td>
-                        <td>
-                          <span
-                            className="console-pill console-pill-neutral"
-                            style={{ marginRight: ".35rem" }}
-                          >
-                            {ev.previousState}
-                          </span>
-                          →
-                          <span
-                            className={`console-pill ${
-                              ev.newState === "CLOSED"
-                                ? "console-pill-success"
-                                : ev.newState === "OPEN"
-                                  ? "console-pill-error"
-                                  : "console-pill-warning"
-                            }`}
-                            style={{ marginLeft: ".35rem" }}
-                          >
-                            {ev.newState}
-                          </span>
-                        </td>
-                        <td className="mono" style={{ fontSize: ".72rem" }}>
-                          {ev.reason}
-                        </td>
-                        <td className="mono">{ev.failureCount}</td>
-                        <td className="mono">{ev.timeoutCount}</td>
-                        <td className="mono">{ev.restorationStep}</td>
+              <>
+                <section
+                  className="console-table-wrap"
+                  // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard focus required for horizontally scrollable overflow table
+                  tabIndex={0}
+                  aria-label="Operational evidence table"
+                >
+                  <table className="console-table">
+                    <thead>
+                      <tr>
+                        <th>Time</th>
+                        <th>Transition</th>
+                        <th>Reason Code</th>
+                        <th>Failures</th>
+                        <th>Timeouts</th>
+                        <th>Step</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {events.map((ev, i) => (
+                        <tr key={ev.id ?? i}>
+                          <td className="mono">{formatIso(ev.transitionedAt)}</td>
+                          <td>
+                            <span
+                              className="console-pill console-pill-neutral"
+                              style={{ marginRight: ".35rem" }}
+                            >
+                              {ev.previousState}
+                            </span>
+                            →
+                            <span
+                              className={`console-pill ${
+                                ev.newState === "CLOSED"
+                                  ? "console-pill-success"
+                                  : ev.newState === "OPEN"
+                                    ? "console-pill-error"
+                                    : "console-pill-warning"
+                              }`}
+                              style={{ marginLeft: ".35rem" }}
+                            >
+                              {ev.newState}
+                            </span>
+                          </td>
+                          <td className="mono" style={{ fontSize: ".72rem" }}>
+                            {ev.reason}
+                          </td>
+                          <td className="mono">{ev.failureCount}</td>
+                          <td className="mono">{ev.timeoutCount}</td>
+                          <td className="mono">{ev.restorationStep}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
+              </>
             )}
           </section>
         </>

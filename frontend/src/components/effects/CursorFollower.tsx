@@ -3,30 +3,36 @@ import { motion, useReducedMotion, useSpring } from "motion/react";
 
 export function CursorFollower() {
   const reduce = useReducedMotion();
-  const [enabled, setEnabled] = useState(false);
+  const [finePointer, setFinePointer] = useState(() =>
+    typeof window !== "undefined"
+      ? Boolean(window.matchMedia?.("(pointer: fine)")?.matches)
+      : false,
+  );
   const [visible, setVisible] = useState(false);
   const [label, setLabel] = useState<string | null>(null);
 
   const springX = useSpring(-100, { stiffness: 360, damping: 32, mass: 0.45 });
   const springY = useSpring(-100, { stiffness: 360, damping: 32, mass: 0.45 });
 
+  const enabled = !reduce && finePointer;
+
   useEffect(() => {
-    if (reduce || typeof window === "undefined") {
-      setEnabled(false);
-      return;
-    }
-    const finePointer = window.matchMedia?.("(pointer: fine)")?.matches;
-    if (!finePointer) {
-      setEnabled(false);
-      return;
-    }
-    setEnabled(true);
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia?.("(pointer: fine)");
+    if (!mq) return;
+    const onChange = (e: MediaQueryListEvent) => setFinePointer(e.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!enabled || typeof window === "undefined") return;
 
     const onMove = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") return;
       springX.set(e.clientX);
       springY.set(e.clientY);
-      if (!visible) setVisible(true);
+      setVisible(true);
       const rawTarget = e.target as HTMLElement | null;
       if (
         rawTarget?.closest?.("button, a, input, textarea, select, [role='button'], [role='tab']")
@@ -47,7 +53,7 @@ export function CursorFollower() {
       window.removeEventListener("pointermove", onMove);
       document.removeEventListener("mouseleave", onLeave);
     };
-  }, [reduce, springX, springY, visible]);
+  }, [enabled, springX, springY]);
 
   if (!enabled || !visible || !label) return null;
 

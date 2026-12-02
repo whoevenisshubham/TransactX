@@ -199,7 +199,7 @@ export function MerchantShell({ token, user, onLogout }: MerchantShellProps) {
 
   return (
     <WorkspaceShell
-      role="merchant"
+      workspace="merchant"
       roleLabel="Merchant"
       roleBadgeClassName="merchant-badge"
       shellClassName="merchant-shell reset-workspace reset-merchant reset-expanded"

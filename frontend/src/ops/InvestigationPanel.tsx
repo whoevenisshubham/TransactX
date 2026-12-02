@@ -204,14 +204,15 @@ export function InvestigationJob({
     [id, token],
   );
   const job = useResource(id, load);
+  const { refresh: refreshInvestigation } = job;
   const status = job.data?.status;
   useEffect(() => {
     if (status !== "queued" && status !== "running") return;
     const timer = window.setInterval(() => {
-      if (!document.hidden) job.refresh();
+      if (!document.hidden) refreshInvestigation();
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [status, job.refresh]);
+  }, [status, refreshInvestigation]);
 
   const retainedEvidenceIds = job.data?.snapshot
     ? [
