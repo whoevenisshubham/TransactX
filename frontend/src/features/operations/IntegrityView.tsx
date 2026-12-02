@@ -35,10 +35,13 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
   const proofGenRef = useRef(0);
   const verifyGenRef = useRef(0);
   const detailGenRef = useRef(0);
+  const statusGenRef = useRef(0);
 
   const loadIntegrity = useCallback(async () => {
+    const currentStatusGen = ++statusGenRef.current;
     try {
       const status = await api.opsIntegrityStatus(token);
+      if (currentStatusGen !== statusGenRef.current) return;
       setIntegrityRuns(status.runs ?? []);
       const targetRunId =
         selectedRunIdRef.current && status.runs?.some((r) => r.runId === selectedRunIdRef.current)
@@ -48,13 +51,17 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
         selectedRunIdRef.current = targetRunId;
         const currentGen = ++detailGenRef.current;
         const detail = await api.opsIntegrityRun(targetRunId, token);
-        if (currentGen === detailGenRef.current) {
+        if (currentStatusGen === statusGenRef.current && currentGen === detailGenRef.current) {
           setIntegrityDetail(detail);
         }
       }
-      setIntegrityError("");
+      if (currentStatusGen === statusGenRef.current) {
+        setIntegrityError("");
+      }
     } catch (err) {
-      setIntegrityError(err instanceof Error ? err.message : "Could not load integrity state.");
+      if (currentStatusGen === statusGenRef.current) {
+        setIntegrityError(err instanceof Error ? err.message : "Could not load integrity state.");
+      }
     }
   }, [token]);
 
@@ -83,6 +90,9 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
         input.scope = { from: scopeFrom, to: scopeTo };
       }
       const result = await api.opsIntegrityCheck(input, token);
+      // Invalidate any earlier pending history/detail loads so they cannot revert to an older run.
+      ++statusGenRef.current;
+      ++detailGenRef.current;
       selectedRunIdRef.current = result.runId;
       setIntegrityDetail(result);
       await loadIntegrity();
@@ -183,6 +193,7 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
             className="text-link"
             key={run.runId}
             onClick={async () => {
+              ++statusGenRef.current;
               const currentGen = ++detailGenRef.current;
               try {
                 selectedRunIdRef.current = run.runId;

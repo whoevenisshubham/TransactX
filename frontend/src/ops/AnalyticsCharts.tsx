@@ -78,6 +78,57 @@ export function AnalyticsCharts({ items }: { items: AnalyticsWindow[] }) {
   );
 }
 
+export function buildLatencySegments(
+  items: AnalyticsWindow[],
+  scaleX: (timeMs: number) => number,
+  maximum: number,
+): string[][] {
+  const segments: string[][] = [];
+  let current: string[] = [];
+  let prevToMs: number | null = null;
+
+  for (const item of items) {
+    const startMs = Date.parse(item.from);
+    const endMs = Date.parse(item.to);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+      if (current.length > 0) {
+        segments.push(current);
+        current = [];
+      }
+      prevToMs = null;
+      continue;
+    }
+
+    if (item.features.p95LatencyMs === null) {
+      if (current.length > 0) {
+        segments.push(current);
+        current = [];
+      }
+      prevToMs = endMs;
+      continue;
+    }
+
+    if (prevToMs !== null && startMs > prevToMs) {
+      if (current.length > 0) {
+        segments.push(current);
+        current = [];
+      }
+    }
+
+    const start = scaleX(startMs);
+    const end = scaleX(endMs);
+    const cx = (start + end) / 2;
+    const cy = 150 - (item.features.p95LatencyMs / maximum) * 112;
+    current.push(`${cx.toFixed(1)},${cy.toFixed(1)}`);
+    prevToMs = endMs;
+  }
+
+  if (current.length > 0) {
+    segments.push(current);
+  }
+  return segments;
+}
+
 function WindowChart({ group, metric }: { group: Series; metric: "rates" | "latency" }) {
   const reduce = useReducedMotion();
   const [hoveredItem, setHoveredItem] = useState<AnalyticsWindow | null>(null);
@@ -95,19 +146,8 @@ function WindowChart({ group, metric }: { group: Series; metric: "rates" | "late
       : item.features.p95LatencyMs === null,
   );
 
-  const latencyPath =
-    metric === "latency"
-      ? group.items
-          .map((item) => {
-            if (item.features.p95LatencyMs === null) return null;
-            const start = scaleX(Date.parse(item.from));
-            const end = scaleX(Date.parse(item.to));
-            const cx = (start + end) / 2;
-            const cy = 150 - (item.features.p95LatencyMs / maximum) * 112;
-            return `${cx.toFixed(1)},${cy.toFixed(1)}`;
-          })
-          .filter((pt): pt is string => pt !== null)
-      : [];
+  const latencySegments =
+    metric === "latency" ? buildLatencySegments(group.items, scaleX, maximum) : [];
 
   return (
     <figure className="analytics-chart">
@@ -218,19 +258,24 @@ function WindowChart({ group, metric }: { group: Series; metric: "rates" | "late
                 </g>
               );
             })}
-            {metric === "latency" && latencyPath.length > 1 && (
-              <motion.polyline
-                fill="none"
-                stroke="var(--blueprint-ice)"
-                strokeWidth="1.5"
-                strokeOpacity={0.75}
-                points={latencyPath.join(" ")}
-                initial={reduce ? false : { pathLength: 0 }}
-                animate={{ pathLength: 1 }}
-                transition={{ duration: 0.7, ease: "easeOut" }}
-                pointerEvents="none"
-              />
-            )}
+            {metric === "latency" &&
+              latencySegments.map(
+                (segment, segmentIdx) =>
+                  segment.length > 1 && (
+                    <motion.polyline
+                      key={segmentIdx}
+                      fill="none"
+                      stroke="var(--blueprint-ice)"
+                      strokeWidth="1.5"
+                      strokeOpacity={0.75}
+                      points={segment.join(" ")}
+                      initial={reduce ? false : { pathLength: 0 }}
+                      animate={{ pathLength: 1 }}
+                      transition={{ duration: 0.7, ease: "easeOut" }}
+                      pointerEvents="none"
+                    />
+                  ),
+              )}
             <text x={48} y={185} className="chart-axis-label">
               {new Date(from).toISOString().slice(5, 16).replace("T", " ")} UTC
             </text>

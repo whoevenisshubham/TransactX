@@ -2,8 +2,8 @@ flowchart TB
     subgraph Central["Central Authority (public schema — PostgreSQL)"]
         Intent["payments row<br/>(amount_paise BIGINT > 0, currency='INR')"]
         Tx["ledger_transactions row<br/>(1 per settled payment)"]
-        Debit["ledger_entries: DEBIT<br/>(sender central account, -amount_paise)"]
-        Credit["ledger_entries: CREDIT<br/>(recipient central account, +amount_paise)"]
+        Debit["ledger_entries: DEBIT<br/>(sender central account, amount_paise > 0; balance -amount_paise)"]
+        Credit["ledger_entries: CREDIT<br/>(recipient central account, amount_paise > 0; balance +amount_paise)"]
         Inv["Invariant Check:<br/>SUM(debits) == SUM(credits) AND debit == credit > 0"]
         Intent --> Tx
         Tx --> Debit & Credit

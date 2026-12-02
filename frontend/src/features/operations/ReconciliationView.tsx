@@ -21,16 +21,26 @@ export function ReconciliationView({
   const [participantId, setParticipantId] = useState("");
   const [scopeFrom, setScopeFrom] = useState("");
   const [scopeTo, setScopeTo] = useState("");
-  const [error, setError] = useState("");
+  const [historyError, setHistoryError] = useState("");
+  const [discrepancyError, setDiscrepancyError] = useState("");
+  const [createError, setCreateError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const historyGenRef = useRef(0);
+  const discrepancyGeneration = useRef(0);
+
   const refresh = useCallback(async () => {
+    const currentGen = ++historyGenRef.current;
     try {
       const page = await api.opsReconciliationRuns(token);
+      if (currentGen !== historyGenRef.current) return;
       setRuns(page.items ?? []);
-      setError("");
+      setHistoryError("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load reconciliation history.");
+      if (currentGen !== historyGenRef.current) return;
+      setHistoryError(
+        err instanceof Error ? err.message : "Could not load reconciliation history.",
+      );
     }
   }, [token]);
 
@@ -39,11 +49,10 @@ export function ReconciliationView({
     return () => window.clearTimeout(timer);
   }, [refresh, liveRevision]);
 
-  const discrepancyGeneration = useRef(0);
-
   async function loadDiscrepancies(runId: string, pageOffset: number) {
     const current = ++discrepancyGeneration.current;
     setOffset(pageOffset);
+    setDiscrepancyError("");
     try {
       const page = await api.opsReconciliationDiscrepancies(runId, token, limit, pageOffset);
       if (current === discrepancyGeneration.current) {
@@ -52,11 +61,13 @@ export function ReconciliationView({
           typeof page.total === "number" ? page.total : page.items ? page.items.length : 0,
         );
         setNextOffset(page.nextOffset ?? null);
-        setError("");
+        setDiscrepancyError("");
       }
     } catch (err) {
       if (current === discrepancyGeneration.current) {
-        setError(err instanceof Error ? err.message : "Could not load discrepancy evidence.");
+        setDiscrepancyError(
+          err instanceof Error ? err.message : "Could not load discrepancy evidence.",
+        );
       }
     }
   }
@@ -64,6 +75,7 @@ export function ReconciliationView({
   async function choose(run: ReconciliationRun) {
     setSelected(run);
     setDiscrepancies([]);
+    setDiscrepancyError("");
     setTotalDiscrepancies(null);
     setNextOffset(null);
     await loadDiscrepancies(run.id, 0);
@@ -72,7 +84,7 @@ export function ReconciliationView({
   async function execute(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
-    setError("");
+    setCreateError("");
     try {
       const run = await api.opsReconciliationCreateRun(
         { participantId, scopeFrom, scopeTo },
@@ -81,7 +93,7 @@ export function ReconciliationView({
       await refresh();
       await choose(run);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Reconciliation failed.");
+      setCreateError(err instanceof Error ? err.message : "Reconciliation failed.");
     } finally {
       setBusy(false);
     }
@@ -131,14 +143,15 @@ export function ReconciliationView({
         </form>
       </div>
 
-      {error && <InlineError message={error} />}
+      {createError && <InlineError message={createError} />}
 
       <div className="console-card">
         <h3>Recorded runs</h3>
         <Button variant="secondary" onClick={refresh}>
           Refresh
         </Button>
-        {runs.length === 0 && <p>No reconciliation runs recorded.</p>}
+        {historyError && <InlineError message={historyError} />}
+        {runs.length === 0 && !historyError && <p>No reconciliation runs recorded.</p>}
         {runs.length > 0 && (
           <section
             className="console-table-wrap"
@@ -260,7 +273,9 @@ export function ReconciliationView({
             </div>
           </div>
           {selected.errorMessage && <InlineError message={selected.errorMessage} />}
-          {discrepancies.length === 0 ? (
+          {discrepancyError ? (
+            <InlineError message={discrepancyError} />
+          ) : discrepancies.length === 0 ? (
             <div>
               <p>No discrepancy evidence in this page.</p>
               {offset > 0 && (

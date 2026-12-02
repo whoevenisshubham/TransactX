@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyticsSeries } from "./AnalyticsCharts";
+import { analyticsSeries, buildLatencySegments } from "./AnalyticsCharts";
 import type { AnalyticsWindow } from "./contracts";
 
 const window: AnalyticsWindow = {
@@ -69,4 +69,35 @@ test("invalid intervals cannot become a plotted zero window", () => {
     ]).length,
     0,
   );
+});
+
+test("latency segments break at unavailable null windows and unobserved time gaps", () => {
+  const makeWin = (id: string, from: string, to: string, p95: number | null): AnalyticsWindow => ({
+    ...window,
+    id,
+    from,
+    to,
+    features: { ...window.features, p95LatencyMs: p95 },
+  });
+
+  const items = [
+    makeWin("w1", "2026-10-11T00:00:00Z", "2026-10-11T00:05:00Z", 100),
+    makeWin("w2", "2026-10-11T00:05:00Z", "2026-10-11T00:10:00Z", 150),
+    // Null unavailable window breaks line between w2 and w4
+    makeWin("w3", "2026-10-11T00:10:00Z", "2026-10-11T00:15:00Z", null),
+    makeWin("w4", "2026-10-11T00:15:00Z", "2026-10-11T00:20:00Z", 300),
+    // Unobserved gap between 00:20 and 00:30 breaks line between w4 and w5
+    makeWin("w5", "2026-10-11T00:30:00Z", "2026-10-11T00:35:00Z", 220),
+    makeWin("w6", "2026-10-11T00:35:00Z", "2026-10-11T00:40:00Z", 250),
+  ];
+
+  const startMs = Date.parse(items[0].from);
+  const endMs = Date.parse(items[items.length - 1].to);
+  const scaleX = (t: number) => 48 + ((t - startMs) / (endMs - startMs)) * 516;
+  const segments = buildLatencySegments(items, scaleX, 300);
+
+  assert.equal(segments.length, 3);
+  assert.equal(segments[0].length, 2, "w1 and w2 stay connected");
+  assert.equal(segments[1].length, 1, "w4 stands alone across null + gap");
+  assert.equal(segments[2].length, 2, "w5 and w6 stay connected");
 });
