@@ -328,4 +328,17 @@ func TestReadyzPassiveLifecycleDoesNotWakeOrPreventIdleShutdown(t *testing.T) {
 		}
 		time.Sleep(15 * time.Millisecond)
 	}
+
+	// 4. Readiness polling must use its own rate-limit budget without starving /api/*.
+	g2 := NewGateway(u, acquireFunc(func(context.Context) (func(), error) { return func() {}, nil }), []string{"https://demo.example.org"})
+	for i := 0; i < 65; i++ {
+		w := httptest.NewRecorder()
+		g2.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	}
+	wApi := httptest.NewRecorder()
+	reqApi := httptest.NewRequest(http.MethodGet, "/api/health", nil)
+	g2.ServeHTTP(wApi, reqApi)
+	if wApi.Code == http.StatusTooManyRequests {
+		t.Fatal("exhausting /readyz rate-limit budget starved /api/* availability")
+	}
 }

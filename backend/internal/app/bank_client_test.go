@@ -131,4 +131,44 @@ func TestBuildExecutionTargetAdapters_EnforcesCredentialTrustBoundaries(t *testi
 			t.Fatalf("expected mismatched bank origin error for destination, got %v", err)
 		}
 	})
+
+	t.Run("configured execution override adapter rejects redirects without leaking X-Service-Token", func(t *testing.T) {
+		var crossOriginHit bool
+		var leakedToken string
+		externalSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			crossOriginHit = true
+			leakedToken = r.Header.Get("X-Service-Token")
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer externalSrv.Close()
+
+		redirectingBank := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, externalSrv.URL+"/exfiltrate", http.StatusFound)
+		}))
+		defer redirectingBank.Close()
+
+		cfg := config.ExecutionTargetConfig{
+			CandidateID:       "direct",
+			ExecutionTargetID: "RAIL-A",
+			SourceBank:        "BANK-A",
+			DestinationBank:   "BANK-B",
+			SourceEndpoint:    redirectingBank.URL + "/override",
+		}
+		urls := map[string]string{
+			"BANK-A": redirectingBank.URL,
+			"BANK-B": dstSrv.URL,
+		}
+		src, _, _, err := buildExecutionTargetAdapters(cfg, urls, bankTokens, nil, nil)
+		if err != nil {
+			t.Fatalf("buildExecutionTargetAdapters failed: %v", err)
+		}
+		overrideClient := src.(*bank.HTTPClient)
+		_, err = overrideClient.GetOperationPresence(context.Background(), uuid.New(), uuid.New())
+		if err == nil {
+			t.Fatal("expected redirect from token-bearing override adapter to fail")
+		}
+		if crossOriginHit || leakedToken != "" {
+			t.Fatalf("redirect leaked request/token to cross-origin server: hit=%v token=%q", crossOriginHit, leakedToken)
+		}
+	})
 }

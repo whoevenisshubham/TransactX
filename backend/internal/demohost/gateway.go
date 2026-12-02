@@ -53,12 +53,12 @@ type passiveReadinessChecker interface {
 }
 
 type Gateway struct {
-	upstream           http.Handler
-	services           Acquirer
-	origins            map[string]bool
-	all, writes, login *Budget
-	slots, loginSlots  chan struct{}
-	streamLifetime     time.Duration
+	upstream                  http.Handler
+	services                  Acquirer
+	origins                   map[string]bool
+	all, ready, writes, login *Budget
+	slots, loginSlots         chan struct{}
+	streamLifetime            time.Duration
 }
 
 func NewGateway(target *url.URL, services Acquirer, origins []string) *Gateway {
@@ -75,7 +75,7 @@ func NewGateway(target *url.URL, services Acquirer, origins []string) *Gateway {
 		failure(w, http.StatusServiceUnavailable, "DEMO_STARTING", "Demo backend is starting. Retry shortly.")
 	}
 	g := &Gateway{upstream: proxy, services: services, origins: map[string]bool{},
-		all: NewBudget(60, 4), writes: NewBudget(6, 20.0/60), login: NewBudget(3, 6.0/60),
+		all: NewBudget(60, 4), ready: NewBudget(60, 4), writes: NewBudget(6, 20.0/60), login: NewBudget(3, 6.0/60),
 		slots: make(chan struct{}, 12), loginSlots: make(chan struct{}, 1), streamLifetime: 2 * time.Minute}
 	for _, origin := range origins {
 		g.origins[strings.TrimSpace(origin)] = true
@@ -93,8 +93,8 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/readyz" && r.Method == http.MethodGet {
-		if !g.all.Allow(time.Now()) {
-			failure(w, 429, "RATE_LIMITED", "Demo request limit reached. Retry later.")
+		if !g.ready.Allow(time.Now()) {
+			failure(w, 429, "RATE_LIMITED", "Readiness check limit reached. Retry later.")
 			return
 		}
 		if checker, ok := g.services.(passiveReadinessChecker); ok {
