@@ -1,7 +1,8 @@
 # TransactX Local Staging Resilient Supervisor
 param(
     [string]$DbUrl,
-    [string]$EnvFile
+    [string]$EnvFile,
+    [string]$LockToken
 )
 
 $ErrorActionPreference = "Stop"
@@ -11,37 +12,16 @@ $scriptsDir = Join-Path $root "scripts"
 $supervisorPidFile = Join-Path $logsDir "supervisor.pid"
 $supervisorStopFile = Join-Path $logsDir "supervisor.stop"
 $stagingPidsFile = Join-Path $logsDir "staging-pids.json"
+$supervisorLockFile = Join-Path $logsDir "supervisor.lock"
+
+. (Join-Path $scriptsDir "lib\supervisor-ack.ps1")
 
 New-Item -ItemType Directory -Force -Path $logsDir | Out-Null
 
-# 1. Apply CLI $DbUrl override first if explicitly supplied, then load/validate env
-if ($DbUrl) {
-    $env:DATABASE_URL = $DbUrl
-    $env:BANK_A_DATABASE_URL = $DbUrl
-    $env:BANK_B_DATABASE_URL = $DbUrl
+if ([string]::IsNullOrWhiteSpace($LockToken)) {
+    $LockToken = [System.Guid]::NewGuid().ToString("N")
 }
-$loaderArgs = @{}
-if ($EnvFile) { $loaderArgs["EnvFile"] = $EnvFile }
-try {
-    & "$scriptsDir\load-local-staging-env.ps1" @loaderArgs
-} catch {
-    [Console]::Error.WriteLine("Supervisor configuration error: $_")
-    exit 1
-}
-
-# 2. Re-assert CLI parameter precedence after env loader
-if ($DbUrl) {
-    $env:DATABASE_URL = $DbUrl
-    $env:BANK_A_DATABASE_URL = $DbUrl
-    $env:BANK_B_DATABASE_URL = $DbUrl
-}
-
-# 3. Record supervisor PID
-$PID | Set-Content $supervisorPidFile
-Write-Host "[SUPERVISOR] TransactX Resilient Local Staging Supervisor started with PID $PID."
-
-# 4. Clean up any leftover .stop flags
-Get-ChildItem -Path $logsDir -Filter "*.stop" | Remove-Item -Force -ErrorAction SilentlyContinue
+Claim-SupervisorLockOwnership -LockFile $supervisorLockFile -PidFile $supervisorPidFile -OwnerPid $PID -ExpectedToken $LockToken | Out-Null
 
 $serviceConfigs = [ordered]@{
     "bank-a" = @{ Script = "run-bank-a.ps1"; Name = "Bank A" }
@@ -65,7 +45,36 @@ function Start-ManagedService {
 }
 
 try {
-    # Initial start
+    # 1. Apply CLI $DbUrl override first if explicitly supplied, then load/validate env
+    if ($DbUrl) {
+        $env:DATABASE_URL = $DbUrl
+        $env:BANK_A_DATABASE_URL = $DbUrl
+        $env:BANK_B_DATABASE_URL = $DbUrl
+    }
+    $loaderArgs = @{}
+    if ($EnvFile) { $loaderArgs["EnvFile"] = $EnvFile }
+    try {
+        & "$scriptsDir\load-local-staging-env.ps1" @loaderArgs
+    } catch {
+        [Console]::Error.WriteLine("Supervisor configuration error: $_")
+        exit 1
+    }
+
+    # 2. Re-assert CLI parameter precedence after env loader
+    if ($DbUrl) {
+        $env:DATABASE_URL = $DbUrl
+        $env:BANK_A_DATABASE_URL = $DbUrl
+        $env:BANK_B_DATABASE_URL = $DbUrl
+    }
+
+    # 3. Clean up any leftover .stop flags before publishing supervisor PID
+    Get-ChildItem -Path $logsDir -Filter "*.stop" | Remove-Item -Force -ErrorAction SilentlyContinue
+
+    # 4. Record supervisor PID
+    $PID | Set-Content $supervisorPidFile
+    Write-Host "[SUPERVISOR] TransactX Resilient Local Staging Supervisor started with PID $PID."
+
+    # 5. Initial start
     foreach ($key in $serviceConfigs.Keys) {
         $runningProcs[$key] = Start-ManagedService -Key $key
     }
@@ -91,7 +100,11 @@ try {
             if (Test-Path $stopFile) {
                 if ($isAlive) {
                     Write-Host "[SUPERVISOR] Stop flag detected for $key, stopping PID $($proc.Id)..."
-                    & taskkill.exe /PID $proc.Id /T /F 2>$null
+                    try {
+                        Stop-ProcessTreeAndVerify -ProcessId $proc.Id -TimeoutSeconds 5 | Out-Null
+                    } catch {
+                        [Console]::Error.WriteLine("[SUPERVISOR] Warning stopping $($key): $_")
+                    }
                     $runningProcs[$key] = $null
                 }
             } else {
@@ -115,14 +128,24 @@ try {
     }
 } finally {
     Write-Host "[SUPERVISOR] Shutting down all managed services..."
+    $allChildrenStopped = $true
     foreach ($p in $runningProcs.Values) {
         if ($p -and (-not $p.HasExited)) {
             Write-Host "[SUPERVISOR] Terminating process PID $($p.Id) and tree..."
-            & taskkill.exe /PID $p.Id /T /F 2>$null
+            try {
+                Stop-ProcessTreeAndVerify -ProcessId $p.Id -TimeoutSeconds 5 | Out-Null
+            } catch {
+                $allChildrenStopped = $false
+                [Console]::Error.WriteLine("[SUPERVISOR] Failed to verify termination of child PID $($p.Id): $_")
+            }
         }
     }
-    Remove-Item $supervisorPidFile -Force -ErrorAction SilentlyContinue
-    Remove-Item $supervisorStopFile -Force -ErrorAction SilentlyContinue
-    Remove-Item $stagingPidsFile -Force -ErrorAction SilentlyContinue
-    Write-Host "[SUPERVISOR] Supervisor stopped and clean-up complete."
+    if ($allChildrenStopped) {
+        Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $PID -OwnerToken $LockToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -StagingPidsFile $stagingPidsFile | Out-Null
+        Write-Host "[SUPERVISOR] Supervisor stopped and clean-up complete."
+    } else {
+        # Release PID/lock if this supervisor is exiting, but keep staging-pids.json so stop-local-staging.ps1 can still inspect remaining children.
+        Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $PID -OwnerToken $LockToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile | Out-Null
+        Write-Host "[SUPERVISOR] Supervisor exiting with unverified child termination; preserved $stagingPidsFile."
+    }
 }

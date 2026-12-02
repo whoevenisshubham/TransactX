@@ -11,6 +11,9 @@ $root = (Get-Item $PSScriptRoot\..).FullName
 $scriptsDir = Join-Path $root "scripts"
 $logsDir = Join-Path $root "logs"
 $supervisorPidFile = Join-Path $logsDir "supervisor.pid"
+$supervisorStopFile = Join-Path $logsDir "supervisor.stop"
+$stagingPidsFile = Join-Path $logsDir "staging-pids.json"
+$supervisorLockFile = Join-Path $logsDir "supervisor.lock"
 
 . (Join-Path $scriptsDir "lib\supervisor-ack.ps1")
 
@@ -32,28 +35,50 @@ if ($IncludeFrontend) {
     }
 }
 
+Clear-StaleSupervisorPidFile -PidFile $supervisorPidFile
+$ownerToken = [System.Guid]::NewGuid().ToString("N")
+Acquire-SupervisorLock -LockFile $supervisorLockFile -PidFile $supervisorPidFile -OwnerPid $PID -OwnerToken $ownerToken | Out-Null
+
 if ($Foreground) {
     Write-Host "Starting TransactX Local Staging Supervisor in foreground..."
-    $params = @{}
+    $params = @{ LockToken = $ownerToken }
     if ($DbUrl) { $params["DbUrl"] = $DbUrl }
     if ($EnvFile) { $params["EnvFile"] = $EnvFile }
-    & "$scriptsDir\supervise-local-staging.ps1" @params
+    try {
+        & "$scriptsDir\supervise-local-staging.ps1" @params
+    } finally {
+        Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $PID -OwnerToken $ownerToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -StagingPidsFile $stagingPidsFile | Out-Null
+    }
 } else {
     Write-Host "Starting TransactX Local Staging Supervisor in background..."
-    Clear-StaleSupervisorPidFile -PidFile $supervisorPidFile
 
-    $argsStr = "-NoProfile -ExecutionPolicy Bypass -File `"$scriptsDir\supervise-local-staging.ps1`""
+    $argsStr = "-NoProfile -ExecutionPolicy Bypass -File `"$scriptsDir\supervise-local-staging.ps1`" -LockToken `"$ownerToken`""
     if ($DbUrl) { $argsStr += " -DbUrl `"$DbUrl`"" }
     if ($EnvFile) { $argsStr += " -EnvFile `"$EnvFile`"" }
 
-    $p = Start-Process powershell.exe -ArgumentList $argsStr -WorkingDirectory $root -PassThru -WindowStyle Hidden
+    $p = $null
     try {
+        $p = Start-Process powershell.exe -ArgumentList $argsStr -WorkingDirectory $root -PassThru -WindowStyle Hidden
         $supPid = Wait-SupervisorPidAcknowledgement -Process $p -PidFile $supervisorPidFile -TimeoutSeconds 10
         Write-Host "TransactX Local Staging Supervisor started with PID $supPid (Process ID $($p.Id))."
     } catch {
-        if ($p -and (-not $p.HasExited)) {
-            & taskkill.exe /PID $p.Id /T /F 2>$null | Out-Null
+        $startupErr = $_
+        $childExited = $true
+        $ownerTargetPid = $PID
+        if ($p) {
+            $ownerTargetPid = $p.Id
+            if (-not $p.HasExited) {
+                try {
+                    Stop-ProcessTreeAndVerify -ProcessId $p.Id -TimeoutSeconds 5 | Out-Null
+                } catch {
+                    $childExited = $false
+                    throw "Supervisor startup failed ($($startupErr.Exception.Message)); cleanup also failed to verify termination of PID $($p.Id): $($_.Exception.Message)"
+                }
+            }
         }
-        throw
+        if ($childExited) {
+            Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $ownerTargetPid -LauncherPid $PID -OwnerToken $ownerToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -StagingPidsFile $stagingPidsFile | Out-Null
+        }
+        throw $startupErr
     }
 }

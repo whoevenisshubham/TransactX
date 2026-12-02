@@ -6,36 +6,53 @@ param(
 $ErrorActionPreference = "SilentlyContinue"
 $root = (Get-Item $PSScriptRoot\..).FullName
 $binDir = Join-Path $root "bin"
+$scriptsDir = Join-Path $root "scripts"
 $logsDir = Join-Path $root "logs"
 $supervisorPidFile = Join-Path $logsDir "supervisor.pid"
 $supervisorStopFile = Join-Path $logsDir "supervisor.stop"
 $stagingPidsFile = Join-Path $logsDir "staging-pids.json"
+$supervisorLockFile = Join-Path $logsDir "supervisor.lock"
+
+. (Join-Path $scriptsDir "lib\supervisor-ack.ps1")
 
 Write-Host "Stopping TransactX Local Staging Stack..."
 
 # 1. Signal supervisor to stop cleanly
 "stop" | Set-Content $supervisorStopFile
 
-# 2. Wait up to $TimeoutSeconds for supervisor to terminate
+# 2. Wait up to $TimeoutSeconds for supervisor (via supervisor.pid or supervisor.lock) to terminate
+$trackedSupPids = @()
 if (Test-Path $supervisorPidFile) {
     $supPidStr = (Get-Content $supervisorPidFile -ErrorAction SilentlyContinue).Trim()
     if ($supPidStr -match '^\d+$') {
-        $supPid = [int]$supPidStr
-        Write-Host "Waiting up to $TimeoutSeconds seconds for supervisor (PID $supPid) to exit cleanly..."
-        $elapsed = 0
-        while ($elapsed -lt $TimeoutSeconds) {
-            $supProc = Get-Process -Id $supPid -ErrorAction SilentlyContinue
-            if (-not $supProc -or $supProc.HasExited) {
-                Write-Host "Supervisor process (PID $supPid) exited cleanly."
-                break
-            }
-            Start-Sleep -Seconds 1
-            $elapsed++
+        $trackedSupPids += [int]$supPidStr
+    }
+}
+$lockInfo = Read-SupervisorLockInfo -LockFile $supervisorLockFile
+if ($lockInfo -and $lockInfo.Pid -gt 0 -and ($trackedSupPids -notcontains $lockInfo.Pid)) {
+    $trackedSupPids += $lockInfo.Pid
+}
+
+foreach ($supPid in $trackedSupPids) {
+    if (-not (Test-LiveProcessId -ProcessId $supPid)) {
+        continue
+    }
+    Write-Host "Waiting up to $TimeoutSeconds seconds for supervisor (PID $supPid) to exit cleanly..."
+    $elapsed = 0
+    while ($elapsed -lt $TimeoutSeconds) {
+        if (-not (Test-LiveProcessId -ProcessId $supPid)) {
+            Write-Host "Supervisor process (PID $supPid) exited cleanly."
+            break
         }
-        $supProc = Get-Process -Id $supPid -ErrorAction SilentlyContinue
-        if ($supProc -and (-not $supProc.HasExited)) {
-            Write-Host "Supervisor (PID $supPid) did not exit within $TimeoutSeconds seconds. Forcing tree termination..."
-            & taskkill.exe /PID $supPid /T /F 2>$null
+        Start-Sleep -Seconds 1
+        $elapsed++
+    }
+    if (Test-LiveProcessId -ProcessId $supPid) {
+        Write-Host "Supervisor (PID $supPid) did not exit within $TimeoutSeconds seconds. Forcing tree termination..."
+        try {
+            Stop-ProcessTreeAndVerify -ProcessId $supPid -TimeoutSeconds 5 | Out-Null
+        } catch {
+            [Console]::Error.WriteLine("ERROR: Failed to terminate supervisor PID $($supPid): $_")
         }
     }
 }
@@ -83,23 +100,26 @@ foreach ($port in $ports) {
 }
 
 # 6. Check if supervisor or any staging process is still running
-$lingeringProcesses = Get-Process | Where-Object {
+$lingeringProcesses = @(Get-Process | Where-Object {
     try {
         $_.Path -and ($_.Path.StartsWith($binDir, [System.StringComparison]::OrdinalIgnoreCase))
     } catch {
         $false
     }
-}
+})
 
-if ($occupiedPorts.Count -gt 0 -or $lingeringProcesses.Count -gt 0) {
-    [Console]::Error.WriteLine("TransactX local staging shutdown INCOMPLETE. Lingering processes: $($lingeringProcesses.Count), occupied ports: $($occupiedPorts -join ', ').")
+$lingeringSupervisors = @($trackedSupPids | Where-Object { Test-LiveProcessId -ProcessId $_ })
+
+if ($occupiedPorts.Count -gt 0 -or $lingeringProcesses.Count -gt 0 -or $lingeringSupervisors.Count -gt 0) {
+    [Console]::Error.WriteLine("TransactX local staging shutdown INCOMPLETE. Lingering processes: $($lingeringProcesses.Count), lingering supervisors: $($lingeringSupervisors.Count), occupied ports: $($occupiedPorts -join ', ').")
     exit 1
 }
 
-# 7. Clean up supervisor and staging PID/stop files only when shutdown is verified
+# 7. Clean up supervisor and staging PID/stop/lock files only when shutdown is verified
 Remove-Item $supervisorPidFile -Force -ErrorAction SilentlyContinue
 Remove-Item $supervisorStopFile -Force -ErrorAction SilentlyContinue
 Remove-Item $stagingPidsFile -Force -ErrorAction SilentlyContinue
+Remove-Item $supervisorLockFile -Force -ErrorAction SilentlyContinue
 Get-ChildItem -Path $logsDir -Filter "*.stop" | Remove-Item -Force -ErrorAction SilentlyContinue
 
 Write-Host "All TransactX staging ports (8080, 8081, 8082, 3000) verified free."

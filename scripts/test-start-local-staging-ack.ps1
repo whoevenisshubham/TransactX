@@ -75,13 +75,89 @@ try {
     }
     Assert-True $threwTimeout "Deadline expiry with stale PID file must throw a clear timeout error"
 
-    # 5. End-to-end start-local-staging.ps1 syntax parse check and background failure on invalid JWT_SECRET.
-    $parseErrors = $null
-    $startScript = Join-Path $scriptsDir "start-local-staging.ps1"
-    [System.Management.Automation.Language.Parser]::ParseFile($startScript, [ref]$null, [ref]$parseErrors) | Out-Null
-    Assert-True ($parseErrors.Count -eq 0) "start-local-staging.ps1 had PowerShell parse errors"
+    # 5. End-to-end start-local-staging.ps1 syntax parse check.
+    foreach ($scriptPath in @(
+        (Join-Path $scriptsDir "start-local-staging.ps1"),
+        (Join-Path $scriptsDir "supervise-local-staging.ps1"),
+        (Join-Path $scriptsDir "stop-local-staging.ps1"),
+        (Join-Path $scriptsDir "lib\supervisor-ack.ps1")
+    )) {
+        $parseErrors = $null
+        [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$null, [ref]$parseErrors) | Out-Null
+        Assert-True ($parseErrors.Count -eq 0) "$scriptPath had PowerShell parse errors"
+    }
 
-    Write-Host "start-local-staging acknowledgement regression tests passed (5/5)."
+    # 6. Acquire-SupervisorLock refuses duplicate start when a live process holds either lock or PID file.
+    $lockDir6 = Join-Path $tempDir "live-lock"
+    New-Item -ItemType Directory -Force -Path $lockDir6 | Out-Null
+    $lock6 = Join-Path $lockDir6 "supervisor.lock"
+    $pid6 = Join-Path $lockDir6 "supervisor.pid"
+    $holderProc = Start-Process powershell.exe -ArgumentList "-NoProfile", "-Command", "Start-Sleep -Seconds 15" -PassThru -WindowStyle Hidden
+    try {
+        Acquire-SupervisorLock -LockFile $lock6 -PidFile $pid6 -OwnerPid $holderProc.Id -OwnerToken "holder-token" | Out-Null
+
+        $refusedDuplicateLock = $false
+        try {
+            Acquire-SupervisorLock -LockFile $lock6 -PidFile $pid6 -OwnerPid $PID -OwnerToken "rival-token" | Out-Null
+        } catch {
+            $refusedDuplicateLock = ($_.Exception.Message -match "already held by active PID $($holderProc.Id)")
+        }
+        Assert-True $refusedDuplicateLock "Acquire-SupervisorLock must refuse concurrent/duplicate caller while holder process is alive"
+
+        # 7. Ownership transfer via Claim-SupervisorLockOwnership succeeds for matching token, rejects wrong token,
+        # and Release-SupervisorOwnershipFiles refuses non-owner cleanup while owner cleanup removes all files.
+        $claimedToken = Claim-SupervisorLockOwnership -LockFile $lock6 -PidFile $pid6 -OwnerPid $holderProc.Id -ExpectedToken "holder-token"
+        Assert-True ($claimedToken -eq "holder-token") "Claim-SupervisorLockOwnership should retain holder-token"
+
+        $refusedWrongClaim = $false
+        try {
+            Claim-SupervisorLockOwnership -LockFile $lock6 -PidFile $pid6 -OwnerPid $PID -ExpectedToken "wrong-token" | Out-Null
+        } catch {
+            $refusedWrongClaim = ($_.Exception.Message -match "different ownership token")
+        }
+        Assert-True $refusedWrongClaim "Claim-SupervisorLockOwnership must refuse wrong token when lock owner is alive"
+
+        $stop6 = Join-Path $lockDir6 "supervisor.stop"
+        $staging6 = Join-Path $lockDir6 "staging-pids.json"
+        "$($holderProc.Id)" | Set-Content $pid6
+        "stop" | Set-Content $stop6
+        "{}" | Set-Content $staging6
+
+        $nonOwnerReleased = Release-SupervisorOwnershipFiles -LockFile $lock6 -OwnerPid $PID -OwnerToken "wrong-token" -PidFile $pid6 -StopFile $stop6 -StagingPidsFile $staging6
+        Assert-True (-not $nonOwnerReleased) "Non-owner Release-SupervisorOwnershipFiles must return false"
+        Assert-True ((Test-Path $lock6) -and (Test-Path $pid6) -and (Test-Path $stop6) -and (Test-Path $staging6)) "Non-owner cleanup must preserve active owner files"
+
+        $ownerReleased = Release-SupervisorOwnershipFiles -LockFile $lock6 -OwnerPid $holderProc.Id -OwnerToken "holder-token" -PidFile $pid6 -StopFile $stop6 -StagingPidsFile $staging6
+        Assert-True $ownerReleased "Owner Release-SupervisorOwnershipFiles must succeed"
+        Assert-True ((-not (Test-Path $lock6)) -and (-not (Test-Path $pid6)) -and (-not (Test-Path $stop6)) -and (-not (Test-Path $staging6))) "Owner cleanup must remove lock, pid, stop, and staging-pids files"
+
+        # 8. Live supervisor.pid without lock also blocks duplicate Acquire-SupervisorLock.
+        "$($holderProc.Id)" | Set-Content $pid6
+        $refusedLivePid = $false
+        try {
+            Acquire-SupervisorLock -LockFile $lock6 -PidFile $pid6 -OwnerPid $PID -OwnerToken "rival-token-2" | Out-Null
+        } catch {
+            $refusedLivePid = ($_.Exception.Message -match "already running with PID $($holderProc.Id)")
+        }
+        Assert-True $refusedLivePid "Acquire-SupervisorLock must refuse start when supervisor.pid points to live process"
+    } finally {
+        # 9. Stop-ProcessTreeAndVerify terminates live child and verifies exit.
+        if ($holderProc -and (-not $holderProc.HasExited)) {
+            $killed = Stop-ProcessTreeAndVerify -ProcessId $holderProc.Id -TimeoutSeconds 5
+            Assert-True $killed "Stop-ProcessTreeAndVerify should terminate and verify exit of live process"
+            Assert-True (-not (Test-LiveProcessId -ProcessId $holderProc.Id)) "Process should no longer be live after Stop-ProcessTreeAndVerify"
+        }
+    }
+
+    # 10. Stale dead-PID lock is atomically replaced rather than permanently deadlocking startup.
+    $lock10 = Join-Path $tempDir "stale.lock"
+    $pid10 = Join-Path $tempDir "stale.pid"
+    '{"pid":999999,"token":"dead-token","createdAt":"2026-01-01T00:00:00Z"}' | Set-Content $lock10
+    $acquiredToken = Acquire-SupervisorLock -LockFile $lock10 -PidFile $pid10 -OwnerPid $PID -OwnerToken "fresh-token"
+    Assert-True ($acquiredToken -eq "fresh-token") "Stale lock with dead PID must be replaced safely"
+    Release-SupervisorOwnershipFiles -LockFile $lock10 -OwnerPid $PID -OwnerToken "fresh-token" -PidFile $pid10 | Out-Null
+
+    Write-Host "start-local-staging lock, ownership, and acknowledgement regression tests passed (10/10)."
 } finally {
     Remove-Item $tempDir -Recurse -Force -ErrorAction SilentlyContinue
 }
