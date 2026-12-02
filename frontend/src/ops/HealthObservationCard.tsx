@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DotSentinel, SpotlightCard } from "../components/effects";
 import type { HealthSnapshot } from "../types";
 
@@ -11,8 +11,13 @@ export function HealthObservationCard({
   snapshot: HealthSnapshot | null;
   nowMs?: number;
 }) {
-  const [mountNowMs] = useState(() => Date.now());
-  const referenceNowMs = nowMs ?? mountNowMs;
+  const [tickNowMs, setTickNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (nowMs !== undefined) return;
+    const timer = window.setInterval(() => setTickNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [nowMs]);
+  const referenceNowMs = nowMs ?? tickNowMs;
   const measured = snapshot !== null && snapshot.sampleCount > 0;
   const old = measured && referenceNowMs - Date.parse(snapshot.computedAt) > 5 * 60 * 1000;
   const pct = measured ? Math.max(0, Math.min(100, snapshot.score * 100)) : 0;

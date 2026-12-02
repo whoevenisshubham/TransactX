@@ -148,7 +148,7 @@ Status legend: `[x]` Implemented and verified | `[~]` Partially completed | `[!]
 - [x] Test commands verified (`go test -race`, `go vet`, `govulncheck`, `npm run lint/typecheck/format:check/test/test:money/build`)
 - [x] Deployment details verified (Render `release/transactx-v2` parity note, Vercel Preview vs Prod)
 - [x] Documentation index linked (`docs/README.md`)
-- [ ] All images load correctly on GitHub *(verify after PR push on GitHub web)*
+- [x] All images load correctly on GitHub (verified `14/14` in `README.md`, `16/16` in `docs/assets/screenshots/README.md`, and `docs/diagrams/*.svg` on `chore/repository-professionalisation`)
 - [x] All internal links verified (`130` relative Markdown links across `7` core docs checked -> `0` missing)
 
 ### J. Screenshots and visual assets
@@ -224,7 +224,7 @@ Status legend: `[x]` Implemented and verified | `[~]` Partially completed | `[!]
 - [x] Dependency management reviewed (`dependency-inventory.md` + `govulncheck`)
 - [x] Repository metadata reviewed (description, homepage `https://transactx-frontend.vercel.app`, 8 topics verified)
 - [x] Badge accuracy verified (`README.md` CI workflow badges target `release-validation.yml` & `auth-provider-postgres.yml` on `feat/uiux-redesign`)
-- [ ] Final PR diff inspected *(verify against final PR #34 head after push)*
+- [x] Final PR diff inspected (`PR #34`: `chore/repository-professionalisation` -> `feat/uiux-redesign`, `215` files inspected cleanly at `b801e1b`, plus follow-up CodeRabbit Minor fixes)
 
 ### O. Final verification
 - [x] Frontend lint passed (`npm run lint` -> `0 errors`, `38` intentional WAI-ARIA `prefer-tag-over-role` warnings across `153` files)
@@ -246,4 +246,4 @@ Status legend: `[x]` Implemented and verified | `[~]` Partially completed | `[!]
 - [x] Mermaid diagrams verified (`8` `.mmd` + `8` `.svg` including re-rendered `offline-replay.svg`, `payment-flow.svg`, `recovery-flow.svg`)
 - [x] Images verified (`16` live Preview PNGs inspected with `read_file`)
 - [x] Git diff checked (`git diff --check` exited `0`)
-- [ ] Final PR checks passed *(verify GitHub Actions & Vercel Preview on final PR #34 head after push)*
+- [x] Final PR checks passed (Verified `backend`, `frontend`, `disposable-postgres`, `Vercel Preview Comments`, and `CodeRabbit` all `success` at `b801e1b`; follow-up Minor-fix commit CI re-verified after push)

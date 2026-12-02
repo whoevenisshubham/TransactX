@@ -50,28 +50,35 @@ export function useResource<T>(key: string, load: (signal: AbortSignal) => Promi
     const controller = new AbortController();
     load(controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted)
-          setResource({
-            key,
-            data,
-            loading: false,
-            refreshing: false,
-            stale: false,
-            error: null,
-            fetchedAt: new Date().toISOString(),
-            revision,
+        if (!controller.signal.aborted) {
+          setResource((previous) => {
+            if (previous.key !== key || previous.revision !== revision) return previous;
+            return {
+              key,
+              data,
+              loading: false,
+              refreshing: false,
+              stale: false,
+              error: null,
+              fetchedAt: new Date().toISOString(),
+              revision,
+            };
           });
+        }
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        setResource((previous) => ({
-          ...previous,
-          loading: false,
-          refreshing: false,
-          stale: previous.data !== null,
-          error: error instanceof Error ? error.message : "Could not load this resource.",
-          revision,
-        }));
+        setResource((previous) => {
+          if (previous.key !== key || previous.revision !== revision) return previous;
+          return {
+            ...previous,
+            loading: false,
+            refreshing: false,
+            stale: previous.data !== null,
+            error: error instanceof Error ? error.message : "Could not load this resource.",
+            revision,
+          };
+        });
       });
     return () => controller.abort();
   }, [key, load, revision]);

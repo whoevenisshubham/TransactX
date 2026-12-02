@@ -32,7 +32,6 @@ export function AdminOverviewPage({
   const [limits, setLimits] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
-  const [observedAtMs, setObservedAtMs] = useState(() => Date.now());
   const generation = useRef(0);
   const { play } = useAudioEngine();
   const refresh = useCallback(
@@ -88,7 +87,6 @@ export function AdminOverviewPage({
             "Routing observations could not be refreshed. Any displayed circuits are retained from the previous successful fetch.",
           );
         setFetchedAt(new Date().toISOString());
-        setObservedAtMs(Date.now());
         setLimits(unavailable);
         if (manual) toast.success("Network observations refreshed");
       } finally {
@@ -217,7 +215,6 @@ export function AdminOverviewPage({
               key={target}
               targetId={target}
               snapshot={observations[target] ?? null}
-              nowMs={observedAtMs}
             />
           ))}
         </div>

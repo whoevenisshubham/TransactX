@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../api";
 import { Amount, Button, Icon, InlineError } from "../../components";
 import { WorkspaceShell } from "../../components/layout/WorkspaceShell";
@@ -25,15 +25,13 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
   const [error, setError] = useState("");
   const [view, setView] = useState<View>(readView());
   const [selectedPaymentID, setSelectedPaymentID] = useState<string | null>(readPaymentID());
-  const unresolvedStore = useMemo(
-    () => (user ? new DurableUnresolvedStore(user.id) : null),
-    [user],
-  );
   const [storeState, setStoreState] = useState<{
     userId: string | null;
+    store: DurableUnresolvedStore | null;
     status: "uninitialized" | "ready" | "failed";
     activeIntent: DurableUnresolvedIntent | null;
-  }>({ userId: null, status: "uninitialized", activeIntent: null });
+  }>({ userId: null, store: null, status: "uninitialized", activeIntent: null });
+  const unresolvedStore = user && storeState.userId === user.id ? storeState.store : null;
   const storeStatus: "uninitialized" | "loading" | "ready" | "failed" = !user
     ? "uninitialized"
     : storeState.userId === user.id
@@ -44,36 +42,37 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
   const replayRef = useRef<() => Promise<void>>(() => Promise.resolve());
 
   useEffect(() => {
-    if (!user || !unresolvedStore) {
+    if (!user) {
       return;
     }
 
+    const store = new DurableUnresolvedStore(user.id);
     let active = true;
     const loadActiveIntent = async () => {
       try {
-        const intent = await unresolvedStore.getActive();
+        const intent = await store.getActive();
         if (active) {
-          setStoreState({ userId: user.id, status: "ready", activeIntent: intent });
+          setStoreState({ userId: user.id, store, status: "ready", activeIntent: intent });
         }
       } catch {
         if (active) {
-          setStoreState({ userId: user.id, status: "failed", activeIntent: null });
+          setStoreState({ userId: user.id, store, status: "failed", activeIntent: null });
         }
       }
     };
 
     void loadActiveIntent();
 
-    const unsubscribe = unresolvedStore.onChanged(() => {
+    const unsubscribe = store.onChanged(() => {
       void loadActiveIntent();
     });
 
     return () => {
       active = false;
       unsubscribe();
-      unresolvedStore.close();
+      store.close();
     };
-  }, [user, unresolvedStore]);
+  }, [user]);
 
   useEffect(() => {
     let active = true;

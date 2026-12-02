@@ -15,7 +15,6 @@ export function AdminHealthPage({ token, liveRevision }: { token: string; liveRe
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [sampling, setSampling] = useState(false);
-  const [observedAtMs, setObservedAtMs] = useState(() => Date.now());
   const generation = useRef(0);
   const { play } = useAudioEngine();
   const load = useCallback(
@@ -32,7 +31,6 @@ export function AdminHealthPage({ token, liveRevision }: { token: string; liveRe
         const observation = next ? await api.opsHealthSnapshot(next, token) : null;
         if (current === generation.current) {
           setSnapshot(observation);
-          setObservedAtMs(Date.now());
         }
       } catch (failure) {
         if (current === generation.current) {
@@ -67,7 +65,9 @@ export function AdminHealthPage({ token, liveRevision }: { token: string; liveRe
     setError("");
     try {
       const observation = await api.opsHealthSnapshot(value, token);
-      if (current === generation.current) setSnapshot(observation);
+      if (current === generation.current) {
+        setSnapshot(observation);
+      }
     } catch (failure) {
       if (current === generation.current)
         setError(failure instanceof Error ? failure.message : "Health observation unavailable.");
@@ -141,7 +141,7 @@ export function AdminHealthPage({ token, liveRevision }: { token: string; liveRe
       )}
       {target && (
         <div className="admin-health-layout">
-          <HealthObservationCard targetId={target} snapshot={snapshot} nowMs={observedAtMs} />
+          <HealthObservationCard targetId={target} snapshot={snapshot} />
           <section className="health-interpretation">
             <p className="eyebrow">How to read this</p>
             <h2>A score needs observations.</h2>
