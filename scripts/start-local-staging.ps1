@@ -47,6 +47,13 @@ if ($Foreground) {
     if ($EnvFile) { $argsStr += " -EnvFile `"$EnvFile`"" }
 
     $p = Start-Process powershell.exe -ArgumentList $argsStr -WorkingDirectory $root -PassThru -WindowStyle Hidden
-    $supPid = Wait-SupervisorPidAcknowledgement -Process $p -PidFile $supervisorPidFile -TimeoutSeconds 10
-    Write-Host "TransactX Local Staging Supervisor started with PID $supPid (Process ID $($p.Id))."
+    try {
+        $supPid = Wait-SupervisorPidAcknowledgement -Process $p -PidFile $supervisorPidFile -TimeoutSeconds 10
+        Write-Host "TransactX Local Staging Supervisor started with PID $supPid (Process ID $($p.Id))."
+    } catch {
+        if ($p -and (-not $p.HasExited)) {
+            & taskkill.exe /PID $p.Id /T /F 2>$null | Out-Null
+        }
+        throw
+    }
 }

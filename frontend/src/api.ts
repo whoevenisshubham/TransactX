@@ -101,7 +101,12 @@ export async function apiRequestWithStatus<T>(
 
   const contentType = response.headers?.get?.("content-type")?.toLowerCase() ?? "";
   const isHtmlResponse = contentType.includes("text/html");
-  if (isHtmlResponse || (response.status === 405 && path.startsWith("/api/"))) {
+  const isGatewayStatus =
+    response.status === 502 || response.status === 503 || response.status === 504;
+  if (
+    (isHtmlResponse && !isGatewayStatus) ||
+    (response.status === 405 && path.startsWith("/api/"))
+  ) {
     const code = "API_ROUTE_MISCONFIGURED";
     throw new ApiError(
       safeErrorMessage(code, "The request could not be completed."),

@@ -44,8 +44,9 @@ try {
 
     # 3. Delayed PID acknowledgement matching the launched child's PID succeeds cleanly even if stale content existed first.
     $pidFile3 = Join-Path $tempDir "delayed-ack.pid"
+    $escapedPidFile3 = $pidFile3 -replace "'", "''"
     "$PID" | Set-Content $pidFile3
-    $ackCmd = "`$PID | Set-Content '$pidFile3'; Start-Sleep -Seconds 5"
+    $ackCmd = "`$PID | Set-Content '$escapedPidFile3'; Start-Sleep -Seconds 5"
     $validProc = Start-Process powershell.exe -ArgumentList "-NoProfile", "-Command", "Start-Sleep -Milliseconds 300; $ackCmd" -PassThru -WindowStyle Hidden
     try {
         $ackedPid = Wait-SupervisorPidAcknowledgement -Process $validProc -PidFile $pidFile3 -TimeoutSeconds 5 -PollMilliseconds 100

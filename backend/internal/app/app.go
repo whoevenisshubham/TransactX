@@ -85,6 +85,17 @@ func BuildEnvironment(ctx context.Context, cfg config.Config, logger *slog.Logge
 	return env, nil
 }
 
+func newConfiguredBankClient(endpoint, token string) (*bank.HTTPClient, error) {
+	client, err := bank.NewHTTPClient(endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	if token != "" {
+		client.SetServiceToken(token)
+	}
+	return client, nil
+}
+
 // BuildEnvironmentWithPool builds the shared platform environment using an existing database connection pool.
 func BuildEnvironmentWithPool(ctx context.Context, cfg config.Config, db *pgxpool.Pool, logger *slog.Logger) (*Environment, error) {
 	if logger == nil {
@@ -115,6 +126,10 @@ func BuildEnvironmentWithPool(ctx context.Context, cfg config.Config, db *pgxpoo
 	healthTargets := make(map[string]health.HealthChecker)
 	routeTargets := make(map[uuid.UUID]string)
 	bankIDs := make(map[string]uuid.UUID)
+	bankTokens := map[string]string{
+		cfg.BankACode: cfg.BankAServiceToken,
+		cfg.BankBCode: cfg.BankBServiceToken,
+	}
 
 	configureBank := func(bankURL, code, token string) error {
 		if bankURL == "" {
@@ -124,12 +139,9 @@ func BuildEnvironmentWithPool(ctx context.Context, cfg config.Config, db *pgxpoo
 		if err := db.QueryRow(ctx, `SELECT id FROM banks WHERE code = $1 AND status = 'ACTIVE'`, code).Scan(&bankID); err != nil {
 			return fmt.Errorf("resolve configured bank %s: %w", code, err)
 		}
-		adapter, clientErr := bank.NewHTTPClient(bankURL, nil)
+		adapter, clientErr := newConfiguredBankClient(bankURL, token)
 		if clientErr != nil {
 			return fmt.Errorf("configure bank adapter %s: %w", code, clientErr)
-		}
-		if token != "" {
-			adapter.SetServiceToken(token)
 		}
 		chaosAdapter := chaos.NewChaosAdapter(code, adapter, chaosController)
 		adapters[bankID] = chaosAdapter
@@ -156,7 +168,7 @@ func BuildEnvironmentWithPool(ctx context.Context, cfg config.Config, db *pgxpoo
 		srcAdapter := adapters[srcID]
 		if targetCfg.SourceEndpoint != "" {
 			var err error
-			srcAdapter, err = bank.NewHTTPClient(targetCfg.SourceEndpoint, nil)
+			srcAdapter, err = newConfiguredBankClient(targetCfg.SourceEndpoint, bankTokens[targetCfg.SourceBank])
 			if err != nil {
 				return nil, fmt.Errorf("configure source adapter for %s: %w", targetCfg.CandidateID, err)
 			}
@@ -164,13 +176,13 @@ func BuildEnvironmentWithPool(ctx context.Context, cfg config.Config, db *pgxpoo
 		dstAdapter := adapters[dstID]
 		if targetCfg.DestinationEndpoint != "" {
 			var err error
-			dstAdapter, err = bank.NewHTTPClient(targetCfg.DestinationEndpoint, nil)
+			dstAdapter, err = newConfiguredBankClient(targetCfg.DestinationEndpoint, bankTokens[targetCfg.DestinationBank])
 			if err != nil {
 				return nil, fmt.Errorf("configure destination adapter for %s: %w", targetCfg.CandidateID, err)
 			}
 		}
 		if targetCfg.Endpoint != "" {
-			endpointAdapter, err := bank.NewHTTPClient(targetCfg.Endpoint, nil)
+			endpointAdapter, err := newConfiguredBankClient(targetCfg.Endpoint, bankTokens[targetCfg.SourceBank])
 			if err != nil {
 				return nil, fmt.Errorf("configure health target for %s: %w", targetCfg.ExecutionTargetID, err)
 			}
