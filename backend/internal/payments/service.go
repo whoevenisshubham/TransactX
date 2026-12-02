@@ -41,24 +41,24 @@ type CreateInput struct {
 }
 
 type Service struct {
-	accounts               *accounts.Repository
-	recipients             *recipients.Repository
-	payments               *Repository
-	ledger                 *ledger.Repository
-	adapter                bank.BankAdapter
-	adapters               map[uuid.UUID]bank.BankAdapter
-	routeTargets           map[uuid.UUID]string
-	executionTargets       map[RouteKey][]ExecutionTarget
-	health                 HealthSnapshotProvider
-	selectionMode          SelectionMode
-	staticBaseline         string
-	circuitEligibility     CircuitEligibility
-	routeDecisionResolver  func(ctx context.Context, paymentID uuid.UUID) (string, bool, error)
-	concurrencySem         chan struct{}
-	concurrencyLimit       int
-	concurrencyOnce        sync.Once
-	recoveryMetrics        *RecoveryMetrics
-	createWithResultFn     func(ctx context.Context, input CreateInput) (Payment, bool, error)
+	accounts              *accounts.Repository
+	recipients            *recipients.Repository
+	payments              *Repository
+	ledger                *ledger.Repository
+	adapter               bank.BankAdapter
+	adapters              map[uuid.UUID]bank.BankAdapter
+	routeTargets          map[uuid.UUID]string
+	executionTargets      map[RouteKey][]ExecutionTarget
+	health                HealthSnapshotProvider
+	selectionMode         SelectionMode
+	staticBaseline        string
+	circuitEligibility    CircuitEligibility
+	routeDecisionResolver func(ctx context.Context, paymentID uuid.UUID) (string, bool, error)
+	concurrencySem        chan struct{}
+	concurrencyLimit      int
+	concurrencyOnce       sync.Once
+	recoveryMetrics       *RecoveryMetrics
+	createWithResultFn    func(ctx context.Context, input CreateInput) (Payment, bool, error)
 }
 
 func NewService(accountsRepository *accounts.Repository, recipientsRepository *recipients.Repository, paymentRepository *Repository, adapter bank.BankAdapter) *Service {

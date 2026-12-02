@@ -662,6 +662,7 @@ func TestDeterministicBenchmarkFixtureGeneration(t *testing.T) {
 //   - RecordsCompared > 0
 //   - DiscrepanciesCount == expected discrepancy count
 //   - Duration >= 0
+//
 // OPTIMIZED:
 //   - RecordsConsidered > 0
 //   - RecordsInspected >= 0
@@ -871,24 +872,24 @@ func BenchmarkReconciliation(b *testing.B) {
 //
 // TIMED REGION DOCUMENTATION:
 //
-// 1. NAIVE TIMED REGION:
-//    reconciler.Reconcile(ctx, "BANK-A", ds.Scope, ds.CanonicalRecords, ds.ParticipantRecords)
-//    - Scope validation and UTC normalization.
-//    - Filtering canonical and participant records by normalized [From, To).
-//    - Deterministic SortRecords on both datasets.
-//    - Full O(N) map indexing and record-by-record comparison across all records.
-//    - Discrepancy slice construction and execution timing.
+//  1. NAIVE TIMED REGION:
+//     reconciler.Reconcile(ctx, "BANK-A", ds.Scope, ds.CanonicalRecords, ds.ParticipantRecords)
+//     - Scope validation and UTC normalization.
+//     - Filtering canonical and participant records by normalized [From, To).
+//     - Deterministic SortRecords on both datasets.
+//     - Full O(N) map indexing and record-by-record comparison across all records.
+//     - Discrepancy slice construction and execution timing.
 //
-// 2. OPTIMIZED TIMED REGION:
-//    engine.Execute(ctx, req)
-//    - Scope validation and UTC normalization.
-//    - store.CreateRun (persisting RUNNING status in the bounded benchmarkRunStore).
-//    - Participant GetRoot calls (retrieving pre-maintained commitments).
-//    - Version validation and participant GetMetadata calls.
-//    - Root hash equality check: if equal, stops immediately in O(1) and calls store.CompleteRun.
-//    - If divergent: BFS queue traversal, logical region matching, subtree hash pruning,
-//      GetRecords for divergent leaf buckets, compareBucketRecords, store.SaveDiscrepancy,
-//      and store.CompleteRun.
+//  2. OPTIMIZED TIMED REGION:
+//     engine.Execute(ctx, req)
+//     - Scope validation and UTC normalization.
+//     - store.CreateRun (persisting RUNNING status in the bounded benchmarkRunStore).
+//     - Participant GetRoot calls (retrieving pre-maintained commitments).
+//     - Version validation and participant GetMetadata calls.
+//     - Root hash equality check: if equal, stops immediately in O(1) and calls store.CompleteRun.
+//     - If divergent: BFS queue traversal, logical region matching, subtree hash pruning,
+//     GetRecords for divergent leaf buckets, compareBucketRecords, store.SaveDiscrepancy,
+//     and store.CompleteRun.
 //
 // HARNESS FAIRNESS & SETUP CONTROLS:
 //   - Pre-initialization: pCanon and pPart compute and cache their Merkle commitment states

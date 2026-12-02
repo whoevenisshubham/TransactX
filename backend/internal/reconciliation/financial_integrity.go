@@ -34,13 +34,13 @@ const (
 
 // Stable check code constants. These MUST remain stable across releases.
 const (
-	CheckDebitCreditConservation           = "DEBIT_CREDIT_CONSERVATION"
-	CheckNonNegativeBalances               = "NON_NEGATIVE_BALANCES"
-	CheckTransactionUniqueness             = "TRANSACTION_UNIQUENESS"
-	CheckIdempotencyMapping                = "IDEMPOTENCY_MAPPING"
-	CheckPaymentStateValidity              = "PAYMENT_STATE_VALIDITY"
+	CheckDebitCreditConservation            = "DEBIT_CREDIT_CONSERVATION"
+	CheckNonNegativeBalances                = "NON_NEGATIVE_BALANCES"
+	CheckTransactionUniqueness              = "TRANSACTION_UNIQUENESS"
+	CheckIdempotencyMapping                 = "IDEMPOTENCY_MAPPING"
+	CheckPaymentStateValidity               = "PAYMENT_STATE_VALIDITY"
 	CheckCompletedPaymentLedgerCompleteness = "COMPLETED_PAYMENT_LEDGER_COMPLETENESS"
-	CheckMerkleCommitmentConsistency       = "MERKLE_COMMITMENT_CONSISTENCY"
+	CheckMerkleCommitmentConsistency        = "MERKLE_COMMITMENT_CONSISTENCY"
 )
 
 // IntegrityCheckDefinition defines the metadata for a registered financial invariant check.
@@ -112,16 +112,16 @@ type CheckViolation struct {
 
 // IntegrityCheckResult is the structured result for an individual invariant check.
 type IntegrityCheckResult struct {
-	RunID       uuid.UUID          `json:"runId"`
-	Code        string             `json:"code"`
-	Severity    IntegritySeverity  `json:"severity"`
-	Status      CheckStatus        `json:"status"`
-	Message     string             `json:"message"`
-	Observed    string             `json:"observed,omitempty"`
-	Violations  []CheckViolation   `json:"violations,omitempty"`
-	Error       string             `json:"error,omitempty"`
-	StartedAt   time.Time          `json:"startedAt"`
-	CompletedAt time.Time          `json:"completedAt"`
+	RunID       uuid.UUID         `json:"runId"`
+	Code        string            `json:"code"`
+	Severity    IntegritySeverity `json:"severity"`
+	Status      CheckStatus       `json:"status"`
+	Message     string            `json:"message"`
+	Observed    string            `json:"observed,omitempty"`
+	Violations  []CheckViolation  `json:"violations,omitempty"`
+	Error       string            `json:"error,omitempty"`
+	StartedAt   time.Time         `json:"startedAt"`
+	CompletedAt time.Time         `json:"completedAt"`
 }
 
 // -----------------------------------------------------------------------------
@@ -598,9 +598,9 @@ func cloneLedgerTransactions(in []FinancialLedgerTransaction) []FinancialLedgerT
 // -----------------------------------------------------------------------------
 
 type PostgresFinancialDataStore struct {
-	pool             *pgxpool.Pool
-	commitments      IncrementalCommitmentStore
-	participantStore ParticipantCommitmentSource
+	pool                 *pgxpool.Pool
+	commitments          IncrementalCommitmentStore
+	participantStore     ParticipantCommitmentSource
 	authoritativeSources map[string]LedgerSnapshotSource
 }
 
@@ -1182,10 +1182,10 @@ func checkDebitCreditConservation(ctx context.Context, runID uuid.UUID, store Fi
 				EntityID:    tx.ID.String(),
 				Description: fmt.Sprintf("transaction debit/credit imbalance: debits=%d, credits=%d", txDebits, txCredits),
 				Details: map[string]any{
-					"paymentId":   tx.PaymentID.String(),
-					"debitsPaise": txDebits,
+					"paymentId":    tx.PaymentID.String(),
+					"debitsPaise":  txDebits,
 					"creditsPaise": txCredits,
-					"diffPaise":   txDebits - txCredits,
+					"diffPaise":    txDebits - txCredits,
 				},
 			})
 		}
@@ -1207,7 +1207,7 @@ func checkDebitCreditConservation(ctx context.Context, runID uuid.UUID, store Fi
 	if len(violations) > 0 {
 		return IntegrityCheckResult{
 			RunID: runID, Code: def.Code, Severity: def.Severity, Status: CheckStatusFail,
-			Message: fmt.Sprintf("debit/credit conservation violated with %d issue(s)", len(violations)),
+			Message:  fmt.Sprintf("debit/credit conservation violated with %d issue(s)", len(violations)),
 			Observed: observed, Violations: violations, StartedAt: start, CompletedAt: time.Now().UTC(),
 		}
 	}
@@ -1252,7 +1252,7 @@ func checkNonNegativeBalances(ctx context.Context, runID uuid.UUID, store Financ
 	if len(violations) > 0 {
 		return IntegrityCheckResult{
 			RunID: runID, Code: def.Code, Severity: def.Severity, Status: CheckStatusFail,
-			Message: fmt.Sprintf("non-negative balance invariant violated for %d account(s)", len(violations)),
+			Message:  fmt.Sprintf("non-negative balance invariant violated for %d account(s)", len(violations)),
 			Observed: observed, Violations: violations, StartedAt: start, CompletedAt: time.Now().UTC(),
 		}
 	}
@@ -1323,7 +1323,7 @@ func checkTransactionUniqueness(ctx context.Context, runID uuid.UUID, store Fina
 	if len(violations) > 0 {
 		return IntegrityCheckResult{
 			RunID: runID, Code: def.Code, Severity: def.Severity, Status: CheckStatusFail,
-			Message: fmt.Sprintf("transaction uniqueness violated with %d duplicate(s)", len(violations)),
+			Message:  fmt.Sprintf("transaction uniqueness violated with %d duplicate(s)", len(violations)),
 			Observed: observed, Violations: violations, StartedAt: start, CompletedAt: time.Now().UTC(),
 		}
 	}
@@ -1415,7 +1415,7 @@ func checkIdempotencyMapping(ctx context.Context, runID uuid.UUID, store Financi
 	if len(violations) > 0 {
 		return IntegrityCheckResult{
 			RunID: runID, Code: def.Code, Severity: def.Severity, Status: CheckStatusFail,
-			Message: fmt.Sprintf("idempotency mapping invariant violated with %d issue(s)", len(violations)),
+			Message:  fmt.Sprintf("idempotency mapping invariant violated with %d issue(s)", len(violations)),
 			Observed: observed, Violations: violations, StartedAt: start, CompletedAt: time.Now().UTC(),
 		}
 	}
@@ -1503,7 +1503,7 @@ func checkPaymentStateValidity(ctx context.Context, runID uuid.UUID, store Finan
 	if len(violations) > 0 {
 		return IntegrityCheckResult{
 			RunID: runID, Code: def.Code, Severity: def.Severity, Status: CheckStatusFail,
-			Message: fmt.Sprintf("payment state validity violated with %d issue(s)", len(violations)),
+			Message:  fmt.Sprintf("payment state validity violated with %d issue(s)", len(violations)),
 			Observed: observed, Violations: violations, StartedAt: start, CompletedAt: time.Now().UTC(),
 		}
 	}
@@ -1611,7 +1611,7 @@ func checkCompletedPaymentLedgerCompleteness(ctx context.Context, runID uuid.UUI
 	if len(violations) > 0 {
 		return IntegrityCheckResult{
 			RunID: runID, Code: def.Code, Severity: def.Severity, Status: CheckStatusFail,
-			Message: fmt.Sprintf("completed payment ledger completeness violated with %d issue(s)", len(violations)),
+			Message:  fmt.Sprintf("completed payment ledger completeness violated with %d issue(s)", len(violations)),
 			Observed: observed, Violations: violations, StartedAt: start, CompletedAt: time.Now().UTC(),
 		}
 	}
@@ -1631,7 +1631,7 @@ func checkMerkleCommitmentConsistency(ctx context.Context, runID uuid.UUID, stor
 	if participantID == "" || scope == nil {
 		return IntegrityCheckResult{
 			RunID: runID, Code: def.Code, Severity: def.Severity, Status: CheckStatusNotApplicable,
-			Message: "merkle commitment check requires specific participant ID and scope",
+			Message:   "merkle commitment check requires specific participant ID and scope",
 			StartedAt: start, CompletedAt: time.Now().UTC(),
 		}
 	}
@@ -1647,7 +1647,7 @@ func checkMerkleCommitmentConsistency(ctx context.Context, runID uuid.UUID, stor
 	if !found {
 		return IntegrityCheckResult{
 			RunID: runID, Code: def.Code, Severity: def.Severity, Status: CheckStatusFail,
-			Message: "no maintained Merkle commitment found for participant and scope",
+			Message:  "no maintained Merkle commitment found for participant and scope",
 			Observed: fmt.Sprintf("participantId=%s, scope=[%s, %s)", participantID, scope.From.Format(time.RFC3339), scope.To.Format(time.RFC3339)),
 			Violations: []CheckViolation{
 				{
@@ -1822,7 +1822,7 @@ func checkMerkleCommitmentConsistency(ctx context.Context, runID uuid.UUID, stor
 	if len(violations) > 0 {
 		return IntegrityCheckResult{
 			RunID: runID, Code: def.Code, Severity: def.Severity, Status: CheckStatusFail,
-			Message: fmt.Sprintf("Merkle commitment consistency violated with %d issue(s)", len(violations)),
+			Message:  fmt.Sprintf("Merkle commitment consistency violated with %d issue(s)", len(violations)),
 			Observed: observed, Violations: violations, StartedAt: start, CompletedAt: time.Now().UTC(),
 		}
 	}
@@ -1921,7 +1921,7 @@ func (e *RuntimeIntegrityEngine) Run(ctx context.Context, req IntegrityRunReques
 		default:
 			checkRes = IntegrityCheckResult{
 				RunID: runID, Code: def.Code, Severity: def.Severity, Status: CheckStatusNotApplicable,
-				Message: fmt.Sprintf("unimplemented check code: %s", def.Code),
+				Message:   fmt.Sprintf("unimplemented check code: %s", def.Code),
 				StartedAt: time.Now().UTC(), CompletedAt: time.Now().UTC(),
 			}
 		}

@@ -48,6 +48,15 @@ jobs:
       - name: Vet
         working-directory: backend
         run: go vet ./...
+      - name: Format check (gofmt)
+        working-directory: backend
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "Unformatted Go files:"
+            echo "$unformatted"
+            exit 1
+          fi
       - name: Install govulncheck
         run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
       - name: Vulnerability scan (govulncheck)

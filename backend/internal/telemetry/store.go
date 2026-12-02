@@ -14,7 +14,7 @@ import (
 )
 
 var (
-	traceIDRegex     = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	traceIDRegex      = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	ErrInvalidTraceID = errors.New("trace ID must be a 32-character lowercase hex string")
 )
 
@@ -50,10 +50,19 @@ type LinkDTO struct {
 	SpanID  string `json:"spanId"`
 }
 
+// traceRows abstracts pgx.Rows iteration and scanning for unit testing failure paths.
+type traceRows interface {
+	Close()
+	Err() error
+	Next() bool
+	Scan(dest ...any) error
+}
+
 // TraceStore handles read-only queries for operational trace analysis.
 type TraceStore struct {
-	pool   *pgxpool.Pool
-	logger *slog.Logger
+	pool       *pgxpool.Pool
+	logger     *slog.Logger
+	querySpans func(ctx context.Context, traceID string) (traceRows, error)
 }
 
 // NewTraceStore creates a new trace querying store.
@@ -65,6 +74,13 @@ func NewTraceStore(pool *pgxpool.Pool, logger *slog.Logger) *TraceStore {
 		pool:   pool,
 		logger: logger,
 	}
+}
+
+func (s *TraceStore) log() *slog.Logger {
+	if s != nil && s.logger != nil {
+		return s.logger
+	}
+	return slog.Default()
 }
 
 // ValidateTraceID verifies that a string is a 32-character lowercase hex trace ID.
@@ -91,11 +107,11 @@ func (s *TraceStore) GetTrace(ctx context.Context, traceID string) (*TraceRespon
 		Spans:        []SpanDTO{},
 	}
 
-	if s.pool == nil {
+	if s.pool == nil && s.querySpans == nil {
 		return resp, nil
 	}
 
-	query := `
+	const query = `
 		SELECT span_id, parent_span_id, service_name, span_name, span_kind,
 		       start_time, end_time, duration_ms, status_code, attributes, links
 		FROM trace_spans
@@ -103,10 +119,18 @@ func (s *TraceStore) GetTrace(ctx context.Context, traceID string) (*TraceRespon
 		ORDER BY start_time ASC
 		LIMIT 201
 	`
-	rows, err := s.pool.Query(ctx, query, traceID)
+	var (
+		rows traceRows
+		err  error
+	)
+	if s.querySpans != nil {
+		rows, err = s.querySpans(ctx, traceID)
+	} else {
+		rows, err = s.pool.Query(ctx, query, traceID)
+	}
 	if err != nil {
-		s.logger.Error("failed to query trace spans", "error", err, "trace_id", traceID)
-		return resp, nil
+		s.log().Error("failed to query trace spans", "error", err, "trace_id", traceID)
+		return nil, fmt.Errorf("failed to query trace spans: %w", err)
 	}
 	defer rows.Close()
 
@@ -124,26 +148,35 @@ func (s *TraceStore) GetTrace(ctx context.Context, traceID string) (*TraceRespon
 			&startTime, &endTime, &durationMs, &statusCode,
 			&attrBytes, &linksBytes,
 		); err != nil {
-			s.logger.Error("failed to scan trace span row", "error", err)
-			continue
+			s.log().Error("failed to scan trace span row", "error", err, "trace_id", traceID)
+			return nil, fmt.Errorf("failed to scan trace span row: %w", err)
 		}
 
 		attrs := make(map[string]any)
 		if len(attrBytes) > 0 {
-			_ = json.Unmarshal(attrBytes, &attrs)
+			if err := json.Unmarshal(attrBytes, &attrs); err != nil {
+				s.log().Error("failed to decode trace span attributes", "error", err, "trace_id", traceID, "span_id", spanID)
+				return nil, fmt.Errorf("failed to decode trace span attributes: %w", err)
+			}
+			if attrs == nil {
+				attrs = make(map[string]any)
+			}
 		}
 
 		var links []LinkDTO
 		if len(linksBytes) > 0 {
-			var rawLinks []map[string]any
-			if err := json.Unmarshal(linksBytes, &rawLinks); err == nil {
-				for _, rl := range rawLinks {
-					tID, _ := rl["traceId"].(string)
-					sID, _ := rl["spanId"].(string)
-					if tID != "" && sID != "" {
-						links = append(links, LinkDTO{TraceID: tID, SpanID: sID})
-					}
+			var parsedLinks []LinkDTO
+			if err := json.Unmarshal(linksBytes, &parsedLinks); err != nil {
+				s.log().Error("failed to decode trace span links", "error", err, "trace_id", traceID, "span_id", spanID)
+				return nil, fmt.Errorf("failed to decode trace span links: %w", err)
+			}
+			for _, l := range parsedLinks {
+				if l.TraceID == "" || l.SpanID == "" {
+					err := errors.New("trace span link missing traceId or spanId")
+					s.log().Error("invalid trace span link entry", "error", err, "trace_id", traceID, "span_id", spanID)
+					return nil, err
 				}
+				links = append(links, l)
 			}
 		}
 
@@ -170,7 +203,8 @@ func (s *TraceStore) GetTrace(ctx context.Context, traceID string) (*TraceRespon
 		})
 	}
 	if err := rows.Err(); err != nil {
-		s.logger.Error("failed iterating trace span rows", "error", err, "trace_id", traceID)
+		s.log().Error("failed iterating trace span rows", "error", err, "trace_id", traceID)
+		return nil, fmt.Errorf("failed iterating trace span rows: %w", err)
 	}
 
 	if len(spans) == 0 {

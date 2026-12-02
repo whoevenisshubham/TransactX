@@ -278,7 +278,7 @@ type publicBucketID struct {
 }
 
 type publicProofStep struct {
-	HashHex  string                       `json:"hashHex,omitempty"`
+	HashHex  string                      `json:"hashHex,omitempty"`
 	Position reconciliation.SiblingOrder `json:"position"`
 }
 

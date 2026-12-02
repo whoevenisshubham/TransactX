@@ -474,4 +474,3 @@ func operationResultWithID(paymentID, operationID uuid.UUID) OperationResult {
 
 var _ BankAdapter = (*BankA)(nil)
 var _ OperationPresenceReader = (*BankA)(nil)
-

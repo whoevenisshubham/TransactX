@@ -12,11 +12,11 @@ import (
 const (
 	ConsumerOpsWorklist = "ops-worklist-v1"
 
-	EventTypePaymentCreated             = "payment.created.v1"
-	EventTypePaymentStateChanged        = "payment.state_changed.v1"
-	EventTypeRecoveryAttemptStarted     = "recovery.attempt_started.v1"
-	EventTypeRecoveryAttemptFinished    = "recovery.attempt_finished.v1"
-	EventTypeRecoveryAttentionRequired  = "recovery.attention_required.v1"
+	EventTypePaymentCreated            = "payment.created.v1"
+	EventTypePaymentStateChanged       = "payment.state_changed.v1"
+	EventTypeRecoveryAttemptStarted    = "recovery.attempt_started.v1"
+	EventTypeRecoveryAttemptFinished   = "recovery.attempt_finished.v1"
+	EventTypeRecoveryAttentionRequired = "recovery.attention_required.v1"
 
 	AggregateTypePayment  = "payment"
 	AggregateTypeRecovery = "recovery"

@@ -153,10 +153,10 @@ func TestEvidenceBundleJsonSerialization_MatchesContract(t *testing.T) {
 	now := time.Date(2026, 10, 11, 0, 0, 0, 0, time.UTC)
 
 	bundle := EvidenceBundle{
-		SchemaVersion:        "tx.evidence.v1",
-		PaymentID:            pid,
-		SnapshotID:           "sha256:abc123mock",
-		CollectedAt:          now,
+		SchemaVersion: "tx.evidence.v1",
+		PaymentID:     pid,
+		SnapshotID:    "sha256:abc123mock",
+		CollectedAt:   now,
 		Payment: PaymentSnapshot{
 			State:        "COMMITTED",
 			AmountPaise:  "5000",
@@ -285,4 +285,3 @@ func TestComputeEvidenceSnapshotID_DeterministicAcrossTime(t *testing.T) {
 		t.Fatalf("expected identical payment evidence IDs, got %s vs %s", b1.Payment.EvidenceID, b2.Payment.EvidenceID)
 	}
 }
-

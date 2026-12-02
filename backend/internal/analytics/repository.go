@@ -862,7 +862,7 @@ func (r *PostgresRepository) ComputeMetricsSummary(ctx context.Context, asOf tim
 	var lastSeen sql.NullTime
 	err = r.pool.QueryRow(ctx, `
 		SELECT MAX(last_seen_at) FROM worker_heartbeats;
-	`, ).Scan(&lastSeen)
+	`).Scan(&lastSeen)
 
 	if err != nil {
 		errCode := "RUNTIME_QUERY_FAILED"
