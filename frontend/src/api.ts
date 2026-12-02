@@ -53,6 +53,14 @@ function safeErrorMessage(code: string | undefined, fallback: string): string {
       return "That payment ID could not be found.";
     case "INSUFFICIENT_FUNDS":
       return "Your balance is too low for this payment.";
+    case "ACCOUNT_INACTIVE":
+      return "The source or recipient account is inactive.";
+    case "SELF_PAYMENT_NOT_ALLOWED":
+      return "You cannot send a payment to your own account.";
+    case "ACCOUNT_AMBIGUOUS":
+      return "Your account setup needs attention before sending a payment.";
+    case "IDEMPOTENCY_CONFLICT":
+      return "Payment conflict: Idempotency key already used with different payment parameters.";
     case "BANK_UNAVAILABLE":
       return "Payments are temporarily unavailable. Try again shortly.";
     case "NETWORK_ERROR":

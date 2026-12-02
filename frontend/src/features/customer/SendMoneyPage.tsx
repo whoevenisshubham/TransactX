@@ -24,9 +24,17 @@ import {
   classifyPaymentOutcome,
   computePayloadHash,
   StorageUnavailableError,
+  TerminalIntentConflictError,
   type DurableUnresolvedIntent,
 } from "../../unresolvedStore";
 import type { SendMoneyPageProps } from "./types";
+
+const DEFINITIVE_PRECREATION_CONFLICT_CODES = new Set([
+  "ACCOUNT_INACTIVE",
+  "INSUFFICIENT_FUNDS",
+  "SELF_PAYMENT_NOT_ALLOWED",
+  "ACCOUNT_AMBIGUOUS",
+]);
 
 export type UnresolvedIntent = DurableUnresolvedIntent;
 
@@ -300,6 +308,16 @@ export function SendMoneyPage({
         setStage("uncertain");
         return;
       }
+      if (reserveErr instanceof TerminalIntentConflictError) {
+        setUnresolvedIntent(null);
+        setIdempotencyKey(null);
+        setClientRequestId(null);
+        setError(
+          "This payment attempt already finished in another tab. Review details to start a new payment.",
+        );
+        setStage("form");
+        return;
+      }
       if (reserveErr instanceof StorageUnavailableError) {
         setError(
           "Payment dispatch blocked: Durable browser storage (IndexedDB) is unavailable or disabled. To prevent duplicate charges, payments cannot be submitted without durable persistence.",
@@ -403,11 +421,32 @@ export function SendMoneyPage({
           lastError: caught.message,
         });
         setStage("uncertain");
+      } else if (
+        caught instanceof ApiError &&
+        caught.status === 409 &&
+        DEFINITIVE_PRECREATION_CONFLICT_CODES.has(caught.code)
+      ) {
+        // Definitive pre-creation / terminal business rejection: release active reservation and retire keys.
+        await unresolvedStore.resolveTerminal(requestID, "RESOLVED_FAILED");
+        setError(paymentError(caught));
+        setUnresolvedIntent(null);
+        setIdempotencyKey(null);
+        setClientRequestId(null);
+        setStage("form");
       } else if (caught instanceof ApiError && caught.status === 409) {
-        // Conflict on idempotency key with mismatched payload
-        setError(
-          "Payment conflict: Idempotency key already used with different payment parameters.",
-        );
+        // Genuine IDEMPOTENCY_CONFLICT or ambiguous 409: preserve active reservation and original identity.
+        const conflictMsg =
+          caught.code === "IDEMPOTENCY_CONFLICT"
+            ? "Payment conflict: Idempotency key already used with different payment parameters."
+            : paymentError(caught);
+        await unresolvedStore.updateProgress(requestID, "UNCERTAIN", undefined, 409, conflictMsg);
+        setUnresolvedIntent({
+          ...baseIntent,
+          state: "UNCERTAIN",
+          lastHttpStatus: 409,
+          lastError: conflictMsg,
+        });
+        setError(conflictMsg);
         setStage("uncertain");
       } else if (caught instanceof ApiError && (caught.status === 401 || caught.status === 403)) {
         // Authentication or authorization failure: preserve unresolved intent and active reservation!
@@ -1390,6 +1429,18 @@ function paymentError(caught: unknown) {
   }
   if (caught.code === "RECIPIENT_NOT_FOUND") {
     return "That payment ID could not be found.";
+  }
+  if (caught.code === "ACCOUNT_INACTIVE") {
+    return "The source or recipient account is inactive.";
+  }
+  if (caught.code === "SELF_PAYMENT_NOT_ALLOWED") {
+    return "You cannot send a payment to your own account.";
+  }
+  if (caught.code === "ACCOUNT_AMBIGUOUS") {
+    return "Your account setup needs attention before sending a payment.";
+  }
+  if (caught.code === "IDEMPOTENCY_CONFLICT") {
+    return "Payment conflict: Idempotency key already used with different payment parameters.";
   }
   if (caught.code === "BANK_UNAVAILABLE") {
     return "Payments are temporarily unavailable. Try again shortly.";

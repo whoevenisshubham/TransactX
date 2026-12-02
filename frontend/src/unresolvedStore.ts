@@ -67,6 +67,16 @@ export class ActiveReservationConflictError extends Error {
   }
 }
 
+export class TerminalIntentConflictError extends Error {
+  readonly existingIntent: DurableUnresolvedIntent;
+
+  constructor(message: string, existingIntent: DurableUnresolvedIntent) {
+    super(message);
+    this.name = "TerminalIntentConflictError";
+    this.existingIntent = existingIntent;
+  }
+}
+
 export function isTerminalState(state: UnresolvedState): boolean {
   return (
     state === "RESOLVED_COMPLETED" || state === "RESOLVED_FAILED" || state === "RESOLVED_REVERSED"
@@ -302,17 +312,37 @@ export class DurableUnresolvedStore {
             return;
           }
 
-          const reservation: ActiveReservation = {
-            ownerUserId: this.ownerUserId,
-            clientRequestId: intent.clientRequestId,
-            idempotencyKey: intent.idempotencyKey,
-            state: intent.state,
-            createdAt: intent.createdAt,
-            updatedAt: intent.updatedAt,
-          };
+          const intentReq = intentStore.get(intent.clientRequestId);
+          intentReq.onerror = () =>
+            reject(intentReq.error ?? new Error("Existing intent check failed"));
+          intentReq.onsuccess = () => {
+            const existingIntent = intentReq.result as DurableUnresolvedIntent | undefined;
+            if (existingIntent && existingIntent.ownerUserId !== this.ownerUserId) {
+              reject(new Error("Tenant isolation violation: intent belongs to another user"));
+              return;
+            }
+            if (existingIntent && isTerminalState(existingIntent.state)) {
+              reject(
+                new TerminalIntentConflictError(
+                  "This payment request identity has already reached a terminal state.",
+                  existingIntent,
+                ),
+              );
+              return;
+            }
 
-          activeStore.put(reservation);
-          intentStore.put(intent);
+            const reservation: ActiveReservation = {
+              ownerUserId: this.ownerUserId,
+              clientRequestId: intent.clientRequestId,
+              idempotencyKey: intent.idempotencyKey,
+              state: intent.state,
+              createdAt: intent.createdAt,
+              updatedAt: intent.updatedAt,
+            };
+
+            activeStore.put(reservation);
+            intentStore.put(intent);
+          };
         };
 
         tx.oncomplete = () => resolve();
@@ -331,7 +361,10 @@ export class DurableUnresolvedStore {
       this.memoryReservations.set(this.ownerUserId, resRecord);
       this.memoryFallback.set(intent.clientRequestId, intent);
     } catch (err) {
-      if (err instanceof ActiveReservationConflictError) {
+      if (
+        err instanceof ActiveReservationConflictError ||
+        err instanceof TerminalIntentConflictError
+      ) {
         throw err;
       }
       if (!this.allowMemoryFallback) {
@@ -349,6 +382,16 @@ export class DurableUnresolvedStore {
         throw new ActiveReservationConflictError(
           "Another payment reservation is already active for this account.",
           existing,
+        );
+      }
+      const existingMemIntent = this.memoryFallback.get(intent.clientRequestId);
+      if (existingMemIntent && existingMemIntent.ownerUserId !== this.ownerUserId) {
+        throw new Error("Tenant isolation violation: intent belongs to another user");
+      }
+      if (existingMemIntent && isTerminalState(existingMemIntent.state)) {
+        throw new TerminalIntentConflictError(
+          "This payment request identity has already reached a terminal state.",
+          existingMemIntent,
         );
       }
       const resRecord: ActiveReservation = {

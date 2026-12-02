@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { IDBFactory } from "fake-indexeddb";
 import {
   ActiveReservationConflictError,
   classifyPaymentOutcome,
@@ -8,6 +9,7 @@ import {
   isTerminalOutcome,
   isTerminalState,
   StorageUnavailableError,
+  TerminalIntentConflictError,
   type DurableUnresolvedIntent,
 } from "../../unresolvedStore";
 import { api, ApiError } from "../../api";
@@ -482,5 +484,51 @@ describe("Milestone 20-R.3 Pre-Dispatch Reservation, Terminal States & Cross-Tab
     const record = await store.get(intent.clientRequestId);
     assert.strictEqual(record?.state, "RESOLVED_COMPLETED");
     store.close();
+  });
+
+  it("P0-14: Stale same-ID reserveActiveIntent cannot reopen a resolved intent in IndexedDB, while a new intent succeeds", async () => {
+    const idbFactory = new IDBFactory();
+    const dbName = `test-db-stale-reopen-${crypto.randomUUID()}`;
+    const storeTabA = new DurableUnresolvedStore("user-alice", dbName, idbFactory, false);
+    const storeTabB = new DurableUnresolvedStore("user-alice", dbName, idbFactory, false);
+
+    const intent1 = makeMockIntent("user-alice", { state: "DISPATCHING" });
+    await storeTabA.reserveActiveIntent(intent1);
+    await storeTabA.resolveTerminal(
+      intent1.clientRequestId,
+      "RESOLVED_COMPLETED",
+      "pmt-settled-14",
+    );
+
+    // Stale Tab B attempts to re-reserve the already settled clientRequestId
+    await assert.rejects(
+      async () => {
+        await storeTabB.reserveActiveIntent({
+          ...intent1,
+          state: "DISPATCHING",
+          updatedAt: new Date().toISOString(),
+        });
+      },
+      (err: unknown) =>
+        err instanceof TerminalIntentConflictError &&
+        err.existingIntent.state === "RESOLVED_COMPLETED" &&
+        err.existingIntent.paymentId === "pmt-settled-14",
+      "Stale same-ID reservation must fail with TerminalIntentConflictError without reopening",
+    );
+
+    // No active reservation should have been recreated, and stored record stays RESOLVED_COMPLETED
+    assert.strictEqual(await storeTabA.getActive(), null);
+    assert.strictEqual(await storeTabA.getActiveReservation(), null);
+    const stored1 = await storeTabA.get(intent1.clientRequestId);
+    assert.strictEqual(stored1?.state, "RESOLVED_COMPLETED");
+
+    // A distinct new payment identity can still be reserved and settled cleanly
+    const intent2 = makeMockIntent("user-alice", { state: "DISPATCHING" });
+    await storeTabB.reserveActiveIntent(intent2);
+    const active2 = await storeTabA.getActiveReservation();
+    assert.strictEqual(active2?.clientRequestId, intent2.clientRequestId);
+
+    storeTabA.close();
+    storeTabB.close();
   });
 });

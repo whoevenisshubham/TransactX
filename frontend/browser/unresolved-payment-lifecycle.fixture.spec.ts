@@ -1461,4 +1461,89 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     expect(postAttempts[1].idempotencyKey).not.toBe(postAttempts[0].idempotencyKey);
     expect(postAttempts[1].clientRequestId).not.toBe(postAttempts[0].clientRequestId);
   });
+
+  // E2E-21: Definitive pre-creation 409 (ACCOUNT_INACTIVE) releases reservation and permits subsequent payment
+  test("E2E-21: Definitive 409 business rejection (ACCOUNT_INACTIVE) frees reservation while IDEMPOTENCY_CONFLICT keeps lock", async ({ page }) => {
+    const postAttempts: Array<{ recipient: string; idempotencyKey: string | undefined; clientRequestId: string | undefined }> = [];
+
+    await setupStandardMocks(page, {
+      postPaymentHandler: async (route, request) => {
+        const headers = request.headers();
+        const body = request.postDataJSON() as { recipient: string };
+        postAttempts.push({
+          recipient: body.recipient,
+          idempotencyKey: headers["idempotency-key"],
+          clientRequestId: headers["x-request-id"],
+        });
+
+        if (postAttempts.length === 1) {
+          await route.fulfill({
+            status: 409,
+            headers: { "access-control-allow-origin": "http://127.0.0.1:4173" },
+            contentType: "application/json",
+            body: JSON.stringify({
+              error: {
+                code: "ACCOUNT_INACTIVE",
+                message: "recipient account is inactive",
+              },
+            }),
+          });
+          return;
+        }
+
+        await route.fulfill({
+          status: 409,
+          headers: { "access-control-allow-origin": "http://127.0.0.1:4173" },
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: {
+              code: "IDEMPOTENCY_CONFLICT",
+              message: "idempotency key was already used for a different payment request",
+            },
+          }),
+        });
+      },
+    });
+
+    await page.goto("/pay");
+    await page.getByLabel("Recipient TransactX payment ID").fill("bob@transactx");
+    await page.getByRole("button", { name: "Find", exact: true }).click();
+    await page.getByLabel("Amount in Indian rupees").fill("100.00");
+    await page.getByRole("button", { name: "Review payment" }).click();
+    await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
+
+    // 1. Definitive pre-creation 409 returns to form and releases active reservation
+    await expect(page.getByText("The source or recipient account is inactive.")).toBeVisible();
+    let reservations = await page.evaluate(async () => {
+      return new Promise<any[]>((resolve) => {
+        const req = indexedDB.open("transactx-unresolved-intents", 2);
+        req.onsuccess = () => {
+          const tx = req.result.transaction("active-reservations", "readonly");
+          const getReq = tx.objectStore("active-reservations").getAll();
+          getReq.onsuccess = () => resolve(getReq.result);
+        };
+      });
+    });
+    expect(reservations.length).toBe(0);
+
+    // 2. Customer can immediately submit a fresh payment with new IDs; IDEMPOTENCY_CONFLICT must keep reservation locked
+    await page.getByRole("button", { name: "Review payment" }).click();
+    await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(page.getByText(/Idempotency key already used with different payment parameters/i)).toBeVisible();
+
+    reservations = await page.evaluate(async () => {
+      return new Promise<any[]>((resolve) => {
+        const req = indexedDB.open("transactx-unresolved-intents", 2);
+        req.onsuccess = () => {
+          const tx = req.result.transaction("active-reservations", "readonly");
+          const getReq = tx.objectStore("active-reservations").getAll();
+          getReq.onsuccess = () => resolve(getReq.result);
+        };
+      });
+    });
+    expect(reservations.length).toBe(1);
+    expect(postAttempts[1].idempotencyKey).not.toBe(postAttempts[0].idempotencyKey);
+    expect(postAttempts[1].clientRequestId).not.toBe(postAttempts[0].clientRequestId);
+  });
 });
