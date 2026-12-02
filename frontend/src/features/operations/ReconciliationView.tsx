@@ -273,9 +273,34 @@ export function ReconciliationView({
             </div>
           </div>
           {selected.errorMessage && <InlineError message={selected.errorMessage} />}
-          {discrepancyError ? (
-            <InlineError message={discrepancyError} />
-          ) : discrepancies.length === 0 ? (
+          {discrepancyError && (
+            <div className="space-y-2 mb-3">
+              <InlineError message={discrepancyError} />
+              <div className="flex gap-2 items-center">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => selected && void loadDiscrepancies(selected.id, offset)}
+                >
+                  Retry page
+                </Button>
+                {offset > 0 && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      selected && void loadDiscrepancies(selected.id, Math.max(0, offset - limit))
+                    }
+                  >
+                    Previous
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+          {!discrepancyError && discrepancies.length === 0 ? (
             <div>
               <p>No discrepancy evidence in this page.</p>
               {offset > 0 && (

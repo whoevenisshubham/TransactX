@@ -544,7 +544,7 @@ describe("Milestone 20-R.3 Pre-Dispatch Reservation, Terminal States & Cross-Tab
     storeTabB.close();
   });
 
-  it("P0-15: resolveTerminal fails closed when IndexedDB cannot open and succeeds cleanly when retried after recovery", async () => {
+  it("P0-15: resolveTerminal fails closed when IndexedDB open fails (sync or async) and succeeds cleanly when retried after recovery", async (t) => {
     const backingFactory = new IDBFactory();
     const dbName = `test-db-resolve-retry-${crypto.randomUUID()}`;
 
@@ -554,11 +554,14 @@ describe("Milestone 20-R.3 Pre-Dispatch Reservation, Terminal States & Cross-Tab
     await initialStore.reserveActiveIntent(intent);
     initialStore.close();
 
-    // Simulate a subsequent session where IndexedDB fails to open during terminal resolution
-    let failOpen = true;
+    // Simulate a subsequent session where IndexedDB fails to open (first async onerror, then synchronous throw)
+    let failMode: "async" | "sync" | "none" = "async";
     const flakyFactory = {
       open: (name: string, version?: number) => {
-        if (failOpen) {
+        if (failMode === "sync") {
+          throw new DOMException("Simulated synchronous IndexedDB open failure", "SecurityError");
+        }
+        if (failMode === "async") {
           const fakeReq = {} as IDBOpenDBRequest;
           queueMicrotask(() => {
             fakeReq.onerror?.(new Event("error") as Event);
@@ -570,6 +573,10 @@ describe("Milestone 20-R.3 Pre-Dispatch Reservation, Terminal States & Cross-Tab
     } as unknown as IDBFactory;
 
     const flakyStore = new DurableUnresolvedStore("user-alice", dbName, flakyFactory, false);
+    t.after(() => {
+      initialStore.close();
+      flakyStore.close();
+    });
 
     await assert.rejects(
       async () => {
@@ -580,11 +587,24 @@ describe("Milestone 20-R.3 Pre-Dispatch Reservation, Terminal States & Cross-Tab
         );
       },
       (err: unknown) => err instanceof StorageUnavailableError,
-      "resolveTerminal must throw StorageUnavailableError instead of silently succeeding when IndexedDB cannot open",
+      "resolveTerminal must throw StorageUnavailableError on async open error",
+    );
+
+    failMode = "sync";
+    await assert.rejects(
+      async () => {
+        await flakyStore.resolveTerminal(
+          intent.clientRequestId,
+          "RESOLVED_COMPLETED",
+          "pmt-retry-1",
+        );
+      },
+      (err: unknown) => err instanceof StorageUnavailableError,
+      "resolveTerminal must throw StorageUnavailableError on synchronous open error without latching a dead promise",
     );
 
     // Recover IndexedDB access and verify reservation is still active in IndexedDB until retry succeeds
-    failOpen = false;
+    failMode = "none";
     const stillActive = await flakyStore.getActiveReservation();
     assert.strictEqual(stillActive?.clientRequestId, intent.clientRequestId);
 
@@ -592,7 +612,5 @@ describe("Milestone 20-R.3 Pre-Dispatch Reservation, Terminal States & Cross-Tab
     await flakyStore.resolveTerminal(intent.clientRequestId, "RESOLVED_COMPLETED", "pmt-retry-1");
     assert.strictEqual(await flakyStore.getActiveReservation(), null);
     assert.strictEqual((await flakyStore.get(intent.clientRequestId))?.state, "RESOLVED_COMPLETED");
-
-    flakyStore.close();
   });
 });

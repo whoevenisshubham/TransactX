@@ -95,12 +95,27 @@ export function SendMoneyPage({
   );
   const [statusChecking, setStatusChecking] = useState(false);
   const [statusCheckError, setStatusCheckError] = useState("");
+  const [pendingTerminalOutcome, setPendingTerminalOutcome] = useState<{
+    clientRequestId: string;
+    state: "RESOLVED_COMPLETED" | "RESOLVED_FAILED" | "RESOLVED_REVERSED";
+    paymentId?: string;
+    message: string;
+    payment?: Payment;
+  } | null>(null);
   const submitLock = useRef(false);
   const lookupGeneration = useRef(0);
+  const attemptGenRef = useRef(0);
+  const activeRequestIdRef = useRef<string | null>(
+    initialUnresolvedIntent?.clientRequestId ?? null,
+  );
 
   if (initialUnresolvedIntent !== prevInitialIntent) {
     setPrevInitialIntent(initialUnresolvedIntent);
     if (initialUnresolvedIntent && !busy && stage !== "processing") {
+      if (prevInitialIntent?.clientRequestId !== initialUnresolvedIntent.clientRequestId) {
+        setStatusCheckError("");
+        setPendingTerminalOutcome(null);
+      }
       setUnresolvedIntent(initialUnresolvedIntent);
       setRecipient(initialUnresolvedIntent.recipient);
       setRecipientInput(initialUnresolvedIntent.recipient.paymentIdentifier);
@@ -113,6 +128,14 @@ export function SendMoneyPage({
       setStage("uncertain");
     }
   }
+
+  const currentAttemptRequestId = unresolvedIntent?.clientRequestId ?? clientRequestId ?? null;
+  useEffect(() => {
+    if (activeRequestIdRef.current !== currentAttemptRequestId) {
+      activeRequestIdRef.current = currentAttemptRequestId;
+      attemptGenRef.current += 1;
+    }
+  }, [currentAttemptRequestId]);
 
   useEffect(() => {
     if (submitLock.current || initialUnresolvedIntent || !unresolvedStore) return;
@@ -233,7 +256,11 @@ export function SendMoneyPage({
     };
     setIdempotencyKey(key);
     setClientRequestId(requestID);
+    activeRequestIdRef.current = requestID;
+    attemptGenRef.current += 1;
     setError("");
+    setStatusCheckError("");
+    setPendingTerminalOutcome(null);
 
     // Situation 1: Known offline before dispatch -> enqueue into local replay queue
     if (!navigator.onLine && !overrideIntent) {
@@ -363,9 +390,13 @@ export function SendMoneyPage({
             "RESOLVED_COMPLETED",
             response.data.id,
             "Payment completed on server.",
+            response.data,
           )
         ) {
+          setPendingTerminalOutcome(null);
+          setStatusCheckError("");
           setUnresolvedIntent(null);
+          activeRequestIdRef.current = null;
           setPayment(response.data);
           onPaymentCompleted?.(response.data);
           setStage("result");
@@ -380,7 +411,10 @@ export function SendMoneyPage({
             response.data.failureReason || "Payment failed.",
           )
         ) {
+          setPendingTerminalOutcome(null);
+          setStatusCheckError("");
           setUnresolvedIntent(null);
+          activeRequestIdRef.current = null;
           setIdempotencyKey(null);
           setClientRequestId(null);
           setError(response.data.failureReason || "Payment failed.");
@@ -396,7 +430,10 @@ export function SendMoneyPage({
             "Payment was reversed.",
           )
         ) {
+          setPendingTerminalOutcome(null);
+          setStatusCheckError("");
           setUnresolvedIntent(null);
+          activeRequestIdRef.current = null;
           setIdempotencyKey(null);
           setClientRequestId(null);
           setError("Payment was reversed.");
@@ -462,8 +499,11 @@ export function SendMoneyPage({
             paymentError(caught),
           )
         ) {
+          setPendingTerminalOutcome(null);
+          setStatusCheckError("");
           setError(paymentError(caught));
           setUnresolvedIntent(null);
+          activeRequestIdRef.current = null;
           setIdempotencyKey(null);
           setClientRequestId(null);
           setStage("form");
@@ -523,8 +563,11 @@ export function SendMoneyPage({
             paymentError(caught),
           )
         ) {
+          setPendingTerminalOutcome(null);
+          setStatusCheckError("");
           setError(paymentError(caught));
           setUnresolvedIntent(null);
+          activeRequestIdRef.current = null;
           setIdempotencyKey(null);
           setClientRequestId(null);
           setStage("form");
@@ -559,13 +602,21 @@ export function SendMoneyPage({
     outcomeState: "RESOLVED_COMPLETED" | "RESOLVED_FAILED" | "RESOLVED_REVERSED",
     pmtId: string | undefined,
     outcomeSummary: string,
+    completedPayment?: Payment,
   ): Promise<boolean> {
     if (!unresolvedStore) return false;
     try {
       await unresolvedStore.resolveTerminal(reqId, outcomeState, pmtId);
       return true;
     } catch {
-      const recoveryMsg = `${outcomeSummary} Local browser storage could not commit this final update. Keep this page open or click "Check status" to retry saving and release the payment lock.`;
+      const recoveryMsg = `${outcomeSummary} Local browser storage could not commit this final update. Keep this page open or click "Retry saving outcome" to persist this result and release the payment lock.`;
+      setPendingTerminalOutcome({
+        clientRequestId: reqId,
+        state: outcomeState,
+        paymentId: pmtId,
+        message: outcomeSummary,
+        payment: completedPayment,
+      });
       setUnresolvedIntent({
         ...intentContext,
         ...(pmtId ? { paymentId: pmtId } : {}),
@@ -583,6 +634,10 @@ export function SendMoneyPage({
     const activeKey = unresolvedIntent?.idempotencyKey ?? idempotencyKey;
     const activeRequestId = unresolvedIntent?.clientRequestId ?? clientRequestId;
     if (!activeKey || !activeRequestId || !unresolvedStore) return;
+    const capturedGen = attemptGenRef.current;
+    const isCurrentAttempt = () =>
+      attemptGenRef.current === capturedGen && activeRequestIdRef.current === activeRequestId;
+
     setStatusChecking(true);
     setStatusCheckError("");
     const currentContext: DurableUnresolvedIntent = unresolvedIntent ?? {
@@ -599,7 +654,38 @@ export function SendMoneyPage({
       updatedAt: new Date().toISOString(),
       state: "UNCERTAIN",
     };
+
     try {
+      // If we already know the authoritative terminal outcome (e.g., definitive 4xx rejection or prior 201)
+      // and only IndexedDB commit failed, retry local terminal persistence directly without re-querying / resubmitting.
+      if (pendingTerminalOutcome && pendingTerminalOutcome.clientRequestId === activeRequestId) {
+        const persisted = await persistTerminalResolution(
+          currentContext,
+          activeRequestId,
+          pendingTerminalOutcome.state,
+          pendingTerminalOutcome.paymentId,
+          pendingTerminalOutcome.message,
+          pendingTerminalOutcome.payment,
+        );
+        if (!persisted || !isCurrentAttempt()) return;
+        const resolved = pendingTerminalOutcome;
+        setPendingTerminalOutcome(null);
+        setStatusCheckError("");
+        setUnresolvedIntent(null);
+        activeRequestIdRef.current = null;
+        if (resolved.state === "RESOLVED_COMPLETED" && resolved.payment) {
+          setPayment(resolved.payment);
+          onPaymentCompleted?.(resolved.payment);
+          setStage("result");
+        } else {
+          setIdempotencyKey(null);
+          setClientRequestId(null);
+          setError(resolved.message);
+          setStage("form");
+        }
+        return;
+      }
+
       const existing = await api.paymentByIdempotencyKey(activeKey, token);
       const outcome = classifyPaymentOutcome(existing);
 
@@ -611,9 +697,14 @@ export function SendMoneyPage({
             "RESOLVED_COMPLETED",
             existing.id,
             "Payment completed on server.",
+            existing,
           )
         ) {
+          if (!isCurrentAttempt()) return;
+          setPendingTerminalOutcome(null);
+          setStatusCheckError("");
           setUnresolvedIntent(null);
+          activeRequestIdRef.current = null;
           setPayment(existing);
           onPaymentCompleted?.(existing);
           setStage("result");
@@ -628,7 +719,11 @@ export function SendMoneyPage({
             existing.failureReason || "Payment failed.",
           )
         ) {
+          if (!isCurrentAttempt()) return;
+          setPendingTerminalOutcome(null);
+          setStatusCheckError("");
           setUnresolvedIntent(null);
+          activeRequestIdRef.current = null;
           setIdempotencyKey(null);
           setClientRequestId(null);
           setError(existing.failureReason || "Payment failed.");
@@ -644,7 +739,11 @@ export function SendMoneyPage({
             "Payment was reversed.",
           )
         ) {
+          if (!isCurrentAttempt()) return;
+          setPendingTerminalOutcome(null);
+          setStatusCheckError("");
           setUnresolvedIntent(null);
+          activeRequestIdRef.current = null;
           setIdempotencyKey(null);
           setClientRequestId(null);
           setError("Payment was reversed.");
@@ -653,11 +752,13 @@ export function SendMoneyPage({
       } else {
         // Non-terminal state (e.g. PROCESSING, PENDING_RECONCILIATION, COMMITTED, etc.)
         await unresolvedStore.updateProgress(activeRequestId, "PROCESSING", existing.id, 200);
+        if (!isCurrentAttempt()) return;
         setStatusCheckError(
           `Payment is currently in intermediate state "${existing.state}". Settlement is ongoing; transaction remains safely locked.`,
         );
       }
     } catch (caught) {
+      if (!isCurrentAttempt()) return;
       if (caught instanceof ApiError && caught.status === 404) {
         setStatusCheckError(
           "Payment not yet found on the ledger. It may still be processing in flight. Your transaction identity is preserved and safe to retry.",
@@ -733,6 +834,10 @@ export function SendMoneyPage({
   }
 
   if (stage === "uncertain") {
+    const hasPendingCommit =
+      pendingTerminalOutcome !== null &&
+      pendingTerminalOutcome.clientRequestId ===
+        (unresolvedIntent?.clientRequestId ?? clientRequestId);
     return (
       <UncertainPayment
         intent={unresolvedIntent}
@@ -743,6 +848,7 @@ export function SendMoneyPage({
         onReturnToOverview={() => onNavigate("home")}
         checkingStatus={statusChecking}
         statusError={statusCheckError || error}
+        pendingLocalCommit={hasPendingCommit}
       />
     );
   }
@@ -1378,6 +1484,7 @@ function UncertainPayment({
   onReturnToOverview,
   checkingStatus,
   statusError,
+  pendingLocalCommit = false,
 }: {
   intent: UnresolvedIntent | null;
   onRetry: () => void;
@@ -1387,6 +1494,7 @@ function UncertainPayment({
   onReturnToOverview?: () => void;
   checkingStatus: boolean;
   statusError: string;
+  pendingLocalCommit?: boolean;
 }) {
   return (
     <div className="focused-state centered-state">
@@ -1420,11 +1528,17 @@ function UncertainPayment({
       {statusError && <InlineError message={statusError} />}
       <div className="confirm-actions flex-wrap">
         <Button variant="secondary" onClick={onCheckStatus} disabled={checkingStatus}>
-          {checkingStatus ? "Checking status…" : "Check status"}
+          {checkingStatus
+            ? "Checking status…"
+            : pendingLocalCommit
+              ? "Retry saving outcome"
+              : "Check status"}
         </Button>
-        <Button onClick={onRetry} disabled={checkingStatus}>
-          Try again safely
-        </Button>
+        {!pendingLocalCommit && (
+          <Button onClick={onRetry} disabled={checkingStatus}>
+            Try again safely
+          </Button>
+        )}
         <Button variant="secondary" onClick={onViewActivity}>
           View activity
         </Button>

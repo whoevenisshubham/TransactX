@@ -36,7 +36,7 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
       postPaymentHandler?: (route: any, request: any) => Promise<void>;
       idempotencyHandler?: (route: any, key: string) => Promise<void>;
       user?: any;
-    } = {}
+    } = {},
   ) {
     const userToUse = options.user ?? defaultUser;
     await page.route("http://localhost:8080/**", async (route: any) => {
@@ -130,7 +130,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
   }
 
   // E2E-01: Pre-dispatch durable reservation
-  test("E2E-01: Pre-dispatch durable reservation creates atomic entry in IndexedDB", async ({ page }) => {
+  test("E2E-01: Pre-dispatch durable reservation creates atomic entry in IndexedDB", async ({
+    page,
+  }) => {
     let postStarted = false;
     let reservationDuringFlight: any = null;
 
@@ -197,7 +199,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
   });
 
   // E2E-02: Crash immediately after dispatch / restore original intent on reload
-  test("E2E-02: 500 error preserves active intent and survives reload with form locked", async ({ page }) => {
+  test("E2E-02: 500 error preserves active intent and survives reload with form locked", async ({
+    page,
+  }) => {
     await setupStandardMocks(page, {
       postPaymentHandler: async (route) => {
         await route.fulfill({
@@ -219,14 +223,18 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
 
     // Reaches uncertain state
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
     await expect(page.getByRole("button", { name: "Check status" })).toBeVisible();
 
     // Reload the page
     await page.reload();
 
     // After reload on /pay, uncertain status view appears with transaction identity preserved
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Review intent details" }).click();
     await expect(page.getByTestId("unresolved-intent-banner")).toBeVisible();
     await expect(page.getByLabel("Recipient TransactX payment ID")).toBeDisabled();
@@ -234,7 +242,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
   });
 
   // E2E-03: Delayed server commit (404 initially, then 200 COMPLETED)
-  test("E2E-03: Delayed server commit handles 404 in-flight then resolves on 200", async ({ page }) => {
+  test("E2E-03: Delayed server commit handles 404 in-flight then resolves on 200", async ({
+    page,
+  }) => {
     let checkCount = 0;
     await setupStandardMocks(page, {
       postPaymentHandler: async (route) => {
@@ -286,7 +296,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await page.getByRole("button", { name: "Review payment" }).click();
     await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
 
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
 
     // First check status -> returns 404, shows safe message, intent preserved
     await page.getByRole("button", { name: "Check status" }).click();
@@ -332,7 +344,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
 
     // 202 PROCESSING is non-terminal -> routes to uncertain / pending screen
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
 
     // Verify reservation still exists in IndexedDB
     const activeRes = await page.evaluate(async () => {
@@ -385,13 +399,17 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
 
     // PENDING_RECONCILIATION is non-terminal -> stays locked
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Review intent details" }).click();
     await expect(page.getByTestId("unresolved-intent-banner")).toBeVisible();
   });
 
   // E2E-06: Intermediate state transitions to COMPLETED on status check
-  test("E2E-06: Intermediate state transitions to COMPLETED when status resolves", async ({ page }) => {
+  test("E2E-06: Intermediate state transitions to COMPLETED when status resolves", async ({
+    page,
+  }) => {
     let resolved = false;
     await setupStandardMocks(page, {
       postPaymentHandler: async (route) => {
@@ -448,7 +466,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await page.getByRole("button", { name: "Review payment" }).click();
     await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
 
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Check status" }).click();
     await expect(page.getByRole("heading", { name: /Payment complete/ })).toBeVisible();
     expect(resolved).toBe(true);
@@ -507,7 +527,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
   });
 
   // E2E-08: Terminal reversal releases reservation
-  test("E2E-08: Terminal reversal marks intent reversed and frees reservation", async ({ page }) => {
+  test("E2E-08: Terminal reversal marks intent reversed and frees reservation", async ({
+    page,
+  }) => {
     await setupStandardMocks(page, {
       postPaymentHandler: async (route) => {
         await route.fulfill({
@@ -544,7 +566,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
   });
 
   // E2E-09: Offline before dispatch enqueues to offline queue
-  test("E2E-09: Offline before dispatch queues payment and does not create unresolved intent", async ({ page }) => {
+  test("E2E-09: Offline before dispatch queues payment and does not create unresolved intent", async ({
+    page,
+  }) => {
     await setupStandardMocks(page);
 
     await page.goto("/pay");
@@ -581,7 +605,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
   });
 
   // E2E-10: Network drop after dispatch remains in unresolved store, NOT in offline queue
-  test("E2E-10: Network drop after dispatch stays in unresolved store, NOT offline queue", async ({ page }) => {
+  test("E2E-10: Network drop after dispatch stays in unresolved store, NOT offline queue", async ({
+    page,
+  }) => {
     await setupStandardMocks(page, {
       postPaymentHandler: async (route) => {
         // Abort the network connection to simulate socket drop after dispatch
@@ -597,7 +623,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
 
     // Network error -> uncertain screen
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
 
     // Check that active reservation is preserved
     const activeRes = await page.evaluate(async () => {
@@ -640,12 +668,18 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
   });
 
   // E2E-12: Cross-tab concurrency: Tab 2 blocked when Tab 1 holds active reservation
-  test("E2E-12: Cross-tab concurrency locks second tab when active reservation held", async ({ context }) => {
+  test("E2E-12: Cross-tab concurrency locks second tab when active reservation held", async ({
+    context,
+  }) => {
     const page1 = await context.newPage();
     const page2 = await context.newPage();
 
-    await page1.addInitScript(() => sessionStorage.setItem("transactx.token", "fixture-alice-token"));
-    await page2.addInitScript(() => sessionStorage.setItem("transactx.token", "fixture-alice-token"));
+    await page1.addInitScript(() =>
+      sessionStorage.setItem("transactx.token", "fixture-alice-token"),
+    );
+    await page2.addInitScript(() =>
+      sessionStorage.setItem("transactx.token", "fixture-alice-token"),
+    );
 
     await setupStandardMocks(page1, {
       postPaymentHandler: async (route) => {
@@ -687,7 +721,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     // Tab 2 navigates and tries to initiate a payment while Tab 1 is in-flight
     await page2.goto("/pay");
     // Tab 2 detects the active reservation and is routed to uncertain status view
-    await expect(page2.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(
+      page2.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
     await page2.getByRole("button", { name: "Review intent details" }).click();
     await expect(page2.getByTestId("unresolved-intent-banner")).toBeVisible();
     await expect(page2.getByLabel("Recipient TransactX payment ID")).toBeDisabled();
@@ -716,12 +752,16 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await page.getByRole("button", { name: "Review payment" }).click();
     await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
 
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
 
     await page.goto("/");
     await expect(page.getByTestId("global-unresolved-banner")).toBeVisible();
     await page.getByRole("button", { name: "Resolve transfer" }).click();
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Review intent details" }).click();
     await expect(page.getByTestId("unresolved-intent-banner")).toBeVisible();
   });
@@ -760,7 +800,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
   });
 
   // E2E-15: Unknown payment state fails closed
-  test("E2E-15: Unknown payment state fails closed as non-terminal processing", async ({ page }) => {
+  test("E2E-15: Unknown payment state fails closed as non-terminal processing", async ({
+    page,
+  }) => {
     await setupStandardMocks(page, {
       postPaymentHandler: async (route) => {
         await route.fulfill({
@@ -794,7 +836,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
 
     // Unknown state fails closed -> routed to uncertain/processing view, not treated as completed!
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
   });
 
   // E2E-16: User isolation
@@ -817,7 +861,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await page.getByLabel("Amount in Indian rupees").fill("100.00");
     await page.getByRole("button", { name: "Review payment" }).click();
     await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
 
     // Now switch user to Charlie
     const charlieUser = {
@@ -843,7 +889,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
   });
 
   // E2E-17: Comprehensive multi-stage recovery journey across intermediate states, errors (404, 500), reload, and terminal resolution (M20-R.5.4)
-  test("E2E-17: Comprehensive multi-stage recovery journey across intermediate states, errors (404, 500), reload, and terminal resolution", async ({ page }) => {
+  test("E2E-17: Comprehensive multi-stage recovery journey across intermediate states, errors (404, 500), reload, and terminal resolution", async ({
+    page,
+  }) => {
     let getAttempt = 0;
 
     await setupStandardMocks(page, {
@@ -956,13 +1004,17 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
 
     // 1. POST returned 202 PROCESSING -> In-flight screen
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
 
     // 2. Browser reload occurs while PROCESSING
     await page.reload();
 
     // 3. Active reservation remains present in IndexedDB and UI remains locked
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
     let reservations = await page.evaluate(async () => {
       return new Promise<any[]>((resolve) => {
         const req = indexedDB.open("transactx-unresolved-intents", 2);
@@ -1017,7 +1069,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await page.getByRole("button", { name: "Check status" }).click();
 
     // 9. Reservation remains locked
-    await expect(page.getByText(/The request could not be completed|Unable to verify payment status/)).toBeVisible();
+    await expect(
+      page.getByText(/The request could not be completed|Unable to verify payment status/),
+    ).toBeVisible();
     reservations = await page.evaluate(async () => {
       return new Promise<any[]>((resolve) => {
         const req = indexedDB.open("transactx-unresolved-intents", 2);
@@ -1067,7 +1121,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
   });
 
   // E2E-18: POST 401 Unauthorized preserves active reservation through reload and status check until re-auth and terminal completion (M20-R.6)
-  test("E2E-18: POST 401 Unauthorized preserves active reservation through reload and status check until re-auth and terminal completion", async ({ page }) => {
+  test("E2E-18: POST 401 Unauthorized preserves active reservation through reload and status check until re-auth and terminal completion", async ({
+    page,
+  }) => {
     let getAttempt = 0;
 
     await setupStandardMocks(page, {
@@ -1136,8 +1192,12 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
 
     // 2. POST returned 401 -> enters uncertain state with session expiration message
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
-    await expect(page.getByText("Session expired during payment dispatch. Please sign in again.")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Session expired during payment dispatch. Please sign in again."),
+    ).toBeVisible();
 
     // 3. Active reservation is PRESERVED in IndexedDB
     let reservations = await page.evaluate(async () => {
@@ -1158,7 +1218,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await page.reload();
 
     // 5. Active reservation remains present in IndexedDB and UI remains locked in uncertain view
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
     reservations = await page.evaluate(async () => {
       return new Promise<any[]>((resolve) => {
         const req = indexedDB.open("transactx-unresolved-intents", 2);
@@ -1174,7 +1236,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
 
     // 6. Click Check status -> GET returns 401, active reservation remains locked
     await page.getByRole("button", { name: "Check status" }).click();
-    await expect(page.getByText(/Please sign in again|The request could not be completed/)).toBeVisible();
+    await expect(
+      page.getByText(/Please sign in again|The request could not be completed/),
+    ).toBeVisible();
     reservations = await page.evaluate(async () => {
       return new Promise<any[]>((resolve) => {
         const req = indexedDB.open("transactx-unresolved-intents", 2);
@@ -1224,7 +1288,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
   });
 
   // E2E-19: POST 403 Forbidden and GET 403 preserve active reservation until verified terminal failure releases lock (M20-R.6)
-  test("E2E-19: POST 403 Forbidden and GET 403 preserve active reservation until verified terminal failure releases lock", async ({ page }) => {
+  test("E2E-19: POST 403 Forbidden and GET 403 preserve active reservation until verified terminal failure releases lock", async ({
+    page,
+  }) => {
     let getAttempt = 0;
 
     await setupStandardMocks(page, {
@@ -1294,7 +1360,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
 
     // 2. POST returned 403 -> uncertain state with forbidden message
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
     await expect(page.getByText("Payment access forbidden.")).toBeVisible();
 
     // 3. Active reservation preserved in IndexedDB
@@ -1313,11 +1381,15 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
 
     // 4. Reload page
     await page.reload();
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
 
     // 5. Click Check status -> GET returns 403, reservation remains locked
     await page.getByRole("button", { name: "Check status" }).click();
-    await expect(page.getByText(/The request could not be completed|Role permission restricted/)).toBeVisible();
+    await expect(
+      page.getByText(/The request could not be completed|Role permission restricted/),
+    ).toBeVisible();
     reservations = await page.evaluate(async () => {
       return new Promise<any[]>((resolve) => {
         const req = indexedDB.open("transactx-unresolved-intents", 2);
@@ -1367,8 +1439,13 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
   });
 
   // E2E-20: Definitive failure returned via Check status retires both request IDs before next unedited retry
-  test("E2E-20: Check status returning TERMINAL_FAILED retires idempotencyKey and clientRequestId for subsequent submission", async ({ page }) => {
-    const postAttempts: Array<{ idempotencyKey: string | undefined; clientRequestId: string | undefined }> = [];
+  test("E2E-20: Check status returning TERMINAL_FAILED retires idempotencyKey and clientRequestId for subsequent submission", async ({
+    page,
+  }) => {
+    const postAttempts: Array<{
+      idempotencyKey: string | undefined;
+      clientRequestId: string | undefined;
+    }> = [];
 
     await setupStandardMocks(page, {
       postPaymentHandler: async (route, request) => {
@@ -1383,7 +1460,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
             status: 500,
             headers: { "access-control-allow-origin": "http://127.0.0.1:4173" },
             contentType: "application/json",
-            body: JSON.stringify({ error: { code: "UPSTREAM_ERROR", message: "Transient gateway failure" } }),
+            body: JSON.stringify({
+              error: { code: "UPSTREAM_ERROR", message: "Transient gateway failure" },
+            }),
           });
           return;
         }
@@ -1443,7 +1522,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await page.getByRole("button", { name: "Review payment" }).click();
     await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
 
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
 
     await page.getByRole("button", { name: "Check status" }).click();
     await expect(page.getByText("Declined by issuer after status check")).toBeVisible();
@@ -1463,8 +1544,14 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
   });
 
   // E2E-21: Definitive pre-creation 409 (ACCOUNT_INACTIVE) releases reservation and permits subsequent payment
-  test("E2E-21: Definitive 409 business rejection (ACCOUNT_INACTIVE) frees reservation while IDEMPOTENCY_CONFLICT keeps lock", async ({ page }) => {
-    const postAttempts: Array<{ recipient: string; idempotencyKey: string | undefined; clientRequestId: string | undefined }> = [];
+  test("E2E-21: Definitive 409 business rejection (ACCOUNT_INACTIVE) frees reservation while IDEMPOTENCY_CONFLICT keeps lock", async ({
+    page,
+  }) => {
+    const postAttempts: Array<{
+      recipient: string;
+      idempotencyKey: string | undefined;
+      clientRequestId: string | undefined;
+    }> = [];
 
     await setupStandardMocks(page, {
       postPaymentHandler: async (route, request) => {
@@ -1529,8 +1616,12 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     // 2. Customer can immediately submit a fresh payment with new IDs; IDEMPOTENCY_CONFLICT must keep reservation locked
     await page.getByRole("button", { name: "Review payment" }).click();
     await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
-    await expect(page.getByText(/Idempotency key already used with different payment parameters/i)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Idempotency key already used with different payment parameters/i),
+    ).toBeVisible();
 
     reservations = await page.evaluate(async () => {
       return new Promise<any[]>((resolve) => {
@@ -1548,8 +1639,13 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
   });
 
   // E2E-22: 409 ACCOUNT_AMBIGUOUS preserves active reservation and payment identifiers across status check and same-key retry
-  test("E2E-22: ACCOUNT_AMBIGUOUS preserves original identity across status lookup and same-key retry", async ({ page }) => {
-    const postKeys: Array<{ idempotencyKey: string | undefined; clientRequestId: string | undefined }> = [];
+  test("E2E-22: ACCOUNT_AMBIGUOUS preserves original identity across status lookup and same-key retry", async ({
+    page,
+  }) => {
+    const postKeys: Array<{
+      idempotencyKey: string | undefined;
+      clientRequestId: string | undefined;
+    }> = [];
     const checkedKeys: string[] = [];
     let phase: "ambiguous" | "check-404" | "retry-settled" = "ambiguous";
 
@@ -1617,8 +1713,12 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
 
     // Preserves uncertain stage and active reservation instead of clearing keys
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
-    await expect(page.getByText(/Your account setup needs attention before sending a payment/i)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Your account setup needs attention before sending a payment/i),
+    ).toBeVisible();
 
     let reservations = await page.evaluate(async () => {
       return new Promise<any[]>((resolve) => {
@@ -1631,20 +1731,42 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
       });
     });
     expect(reservations.length).toBe(1);
+    const reservedKey = reservations[0].idempotencyKey;
+    const reservedClientId = reservations[0].clientRequestId;
+    expect(typeof reservedKey).toBe("string");
+    expect(reservedKey.length).toBeGreaterThan(0);
+    expect(typeof reservedClientId).toBe("string");
+    expect(reservedClientId.length).toBeGreaterThan(0);
+    expect(postKeys[0].idempotencyKey).toBe(reservedKey);
+    expect(postKeys[0].clientRequestId).toBe(reservedClientId);
 
     // Status lookup uses original idempotency key and preserves lock when backend returns 404
     phase = "check-404";
     await page.getByRole("button", { name: "Check status" }).click();
     await expect(page.getByText(/Payment not yet found on the ledger/i)).toBeVisible();
-    expect(checkedKeys).toEqual([postKeys[0].idempotencyKey!]);
+    expect(checkedKeys).toEqual([reservedKey]);
+
+    const reservationsAfter404 = await page.evaluate(async () => {
+      return new Promise<any[]>((resolve) => {
+        const req = indexedDB.open("transactx-unresolved-intents", 2);
+        req.onsuccess = () => {
+          const tx = req.result.transaction("active-reservations", "readonly");
+          const getReq = tx.objectStore("active-reservations").getAll();
+          getReq.onsuccess = () => resolve(getReq.result);
+        };
+      });
+    });
+    expect(reservationsAfter404.length).toBe(1);
+    expect(reservationsAfter404[0].idempotencyKey).toBe(reservedKey);
+    expect(reservationsAfter404[0].clientRequestId).toBe(reservedClientId);
 
     // Retry once ambiguity clears must reuse exact same idempotencyKey and clientRequestId
     phase = "retry-settled";
     await page.getByRole("button", { name: "Try again safely" }).click();
     await expect(page.getByRole("button", { name: "View transaction" })).toBeVisible();
     expect(postKeys.length).toBe(2);
-    expect(postKeys[1].idempotencyKey).toBe(postKeys[0].idempotencyKey);
-    expect(postKeys[1].clientRequestId).toBe(postKeys[0].clientRequestId);
+    expect(postKeys[1].idempotencyKey).toBe(reservedKey);
+    expect(postKeys[1].clientRequestId).toBe(reservedClientId);
 
     reservations = await page.evaluate(async () => {
       return new Promise<any[]>((resolve) => {
@@ -1660,7 +1782,9 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
   });
 
   // E2E-23: IndexedDB transaction failure during resolveTerminal keeps UI recoverable until retry succeeds
-  test("E2E-23: Terminal resolution preserves recoverable state when storage write fails and succeeds on Check status retry", async ({ page }) => {
+  test("E2E-23: Terminal resolution preserves recoverable state when storage write fails and succeeds on Retry saving outcome", async ({
+    page,
+  }) => {
     await setupStandardMocks(page, {
       postPaymentHandler: async (route) => {
         await route.fulfill({
@@ -1714,8 +1838,17 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await page.addInitScript(() => {
       const origTx = IDBDatabase.prototype.transaction;
       let readWriteCount = 0;
-      IDBDatabase.prototype.transaction = function (storeNames: any, mode?: IDBTransactionMode, options?: any) {
-        if (mode === "readwrite" && (Array.isArray(storeNames) ? storeNames.includes("active-reservations") : storeNames === "active-reservations")) {
+      IDBDatabase.prototype.transaction = function (
+        storeNames: any,
+        mode?: IDBTransactionMode,
+        options?: any,
+      ) {
+        if (
+          mode === "readwrite" &&
+          (Array.isArray(storeNames)
+            ? storeNames.includes("active-reservations")
+            : storeNames === "active-reservations")
+        ) {
           readWriteCount += 1;
           if (readWriteCount === 2) {
             throw new DOMException("Simulated storage failure on terminal commit", "AbortError");
@@ -1733,8 +1866,12 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
 
     // Must NOT report completion durably saved; stays recoverable in uncertain stage
-    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
-    await expect(page.getByText(/Local browser storage could not commit this final update/i)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "We couldn't confirm the response" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Local browser storage could not commit this final update/i),
+    ).toBeVisible();
 
     let reservations = await page.evaluate(async () => {
       return new Promise<any[]>((resolve) => {
@@ -1747,21 +1884,103 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
       });
     });
     expect(reservations.length).toBe(1);
+    const reservedClientId = reservations[0].clientRequestId;
 
-    // Retrying Check status after simulated transient failure succeeds and releases the lock
-    await page.getByRole("button", { name: "Check status" }).click();
+    // Retrying terminal persistence after simulated transient failure succeeds and writes RESOLVED_COMPLETED
+    await page.getByRole("button", { name: "Retry saving outcome" }).click();
     await expect(page.getByRole("button", { name: "View transaction" })).toBeVisible();
 
-    reservations = await page.evaluate(async () => {
-      return new Promise<any[]>((resolve) => {
+    const dbState = await page.evaluate(async (reqId: string) => {
+      return new Promise<{ reservations: any[]; intent: any }>((resolve) => {
         const req = indexedDB.open("transactx-unresolved-intents", 2);
         req.onsuccess = () => {
-          const tx = req.result.transaction("active-reservations", "readonly");
-          const getReq = tx.objectStore("active-reservations").getAll();
-          getReq.onsuccess = () => resolve(getReq.result);
+          const tx = req.result.transaction(
+            ["active-reservations", "unresolved-intents"],
+            "readonly",
+          );
+          const resReq = tx.objectStore("active-reservations").getAll();
+          const intentReq = tx.objectStore("unresolved-intents").get(reqId);
+          tx.oncomplete = () => resolve({ reservations: resReq.result, intent: intentReq.result });
         };
       });
+    }, reservedClientId);
+    expect(dbState.reservations.length).toBe(0);
+    expect(dbState.intent?.state).toBe("RESOLVED_COMPLETED");
+    expect(dbState.intent?.paymentId).toBe("pmt-e2e23-settled");
+  });
+
+  // E2E-24: Definitive pre-creation 409 (INSUFFICIENT_FUNDS) + failed terminal storage commit retries resolveTerminal cleanly
+  test("E2E-24: Definitive pre-creation rejection with transient storage write failure retries resolveTerminal without resubmitting or querying 404", async ({
+    page,
+  }) => {
+    let postCount = 0;
+    let idempotencyQueries = 0;
+    await setupStandardMocks(page, {
+      postPaymentHandler: async (route) => {
+        postCount += 1;
+        await route.fulfill({
+          status: 409,
+          headers: { "access-control-allow-origin": "http://127.0.0.1:4173" },
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: {
+              code: "INSUFFICIENT_FUNDS",
+              message: "insufficient funds",
+            },
+          }),
+        });
+      },
+      idempotencyHandler: async (route) => {
+        idempotencyQueries += 1;
+        await route.fulfill({
+          status: 404,
+          headers: { "access-control-allow-origin": "http://127.0.0.1:4173" },
+          contentType: "application/json",
+          body: JSON.stringify({ error: { code: "PAYMENT_NOT_FOUND", message: "Not found" } }),
+        });
+      },
     });
-    expect(reservations.length).toBe(0);
+
+    await page.addInitScript(() => {
+      const origTx = IDBDatabase.prototype.transaction;
+      let readWriteCount = 0;
+      IDBDatabase.prototype.transaction = function (
+        storeNames: any,
+        mode?: IDBTransactionMode,
+        options?: any,
+      ) {
+        if (
+          mode === "readwrite" &&
+          (Array.isArray(storeNames)
+            ? storeNames.includes("active-reservations")
+            : storeNames === "active-reservations")
+        ) {
+          readWriteCount += 1;
+          if (readWriteCount === 2) {
+            throw new DOMException(
+              "Simulated storage failure on definitive 409 resolveTerminal",
+              "AbortError",
+            );
+          }
+        }
+        return origTx.call(this, storeNames, mode, options);
+      };
+    });
+
+    await page.goto("/pay");
+    await page.getByLabel("Recipient TransactX payment ID").fill("bob@transactx");
+    await page.getByRole("button", { name: "Find", exact: true }).click();
+    await page.getByLabel("Amount in Indian rupees").fill("100.00");
+    await page.getByRole("button", { name: "Review payment" }).click();
+    await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
+
+    await expect(page.getByRole("button", { name: "Retry saving outcome" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try again safely" })).toHaveCount(0);
+
+    // Retry local terminal persistence directly: does not call GET /idempotency or POST /payments again
+    await page.getByRole("button", { name: "Retry saving outcome" }).click();
+    await expect(page.getByText("Your balance is too low for this payment.")).toBeVisible();
+    expect(postCount).toBe(1);
+    expect(idempotencyQueries).toBe(0);
   });
 });

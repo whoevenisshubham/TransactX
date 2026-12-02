@@ -242,7 +242,7 @@ export class DurableUnresolvedStore {
     }
 
     if (!this.dbPromise) {
-      this.dbPromise = new Promise((resolve, reject) => {
+      const openPromise = new Promise<IDBDatabase>((resolve, reject) => {
         const request = this.idbFactory!.open(this.dbName, UNRESOLVED_STORE_VERSION);
         request.onupgradeneeded = () => {
           const db = request.result;
@@ -264,23 +264,41 @@ export class DurableUnresolvedStore {
         request.onsuccess = () => {
           const db = request.result;
           db.onclose = () => {
-            this.dbPromise = null;
+            if (this.dbPromise === openPromise) {
+              this.dbPromise = null;
+            }
           };
           db.onversionchange = () => {
             db.close();
-            this.dbPromise = null;
+            if (this.dbPromise === openPromise) {
+              this.dbPromise = null;
+            }
           };
           resolve(db);
         };
         request.onerror = () => {
-          this.dbPromise = null;
           if (this.allowMemoryFallback) {
             this.memoryOnlyMode = true;
           }
           const err = request.error ?? new Error("Failed to open unresolved intents IndexedDB");
           reject(this.allowMemoryFallback ? err : new StorageUnavailableError(err.message));
         };
+      }).catch((err) => {
+        if (this.dbPromise === openPromise) {
+          this.dbPromise = null;
+        }
+        if (err instanceof StorageUnavailableError) {
+          throw err;
+        }
+        if (this.allowMemoryFallback) {
+          this.memoryOnlyMode = true;
+          throw err;
+        }
+        throw new StorageUnavailableError(
+          err instanceof Error ? err.message : "Failed to open unresolved intents IndexedDB",
+        );
       });
+      this.dbPromise = openPromise;
     }
     return this.dbPromise;
   }
