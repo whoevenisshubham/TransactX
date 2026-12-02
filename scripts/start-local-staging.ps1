@@ -12,6 +12,8 @@ $scriptsDir = Join-Path $root "scripts"
 $logsDir = Join-Path $root "logs"
 $supervisorPidFile = Join-Path $logsDir "supervisor.pid"
 
+. (Join-Path $scriptsDir "lib\supervisor-ack.ps1")
+
 New-Item -ItemType Directory -Force -Path $logsDir | Out-Null
 
 if ($IncludeFrontend) {
@@ -38,25 +40,13 @@ if ($Foreground) {
     & "$scriptsDir\supervise-local-staging.ps1" @params
 } else {
     Write-Host "Starting TransactX Local Staging Supervisor in background..."
+    Clear-StaleSupervisorPidFile -PidFile $supervisorPidFile
+
     $argsStr = "-NoProfile -ExecutionPolicy Bypass -File `"$scriptsDir\supervise-local-staging.ps1`""
     if ($DbUrl) { $argsStr += " -DbUrl `"$DbUrl`"" }
     if ($EnvFile) { $argsStr += " -EnvFile `"$EnvFile`"" }
 
     $p = Start-Process powershell.exe -ArgumentList $argsStr -WorkingDirectory $root -PassThru -WindowStyle Hidden
-
-    # Wait up to 10 seconds for supervisor to record PID
-    $elapsed = 0
-    while ($elapsed -lt 10) {
-        if (Test-Path $supervisorPidFile) {
-            $supPid = (Get-Content $supervisorPidFile).Trim()
-            Write-Host "TransactX Local Staging Supervisor started with PID $supPid (Process ID $($p.Id))."
-            return
-        }
-        Start-Sleep -Milliseconds 500
-        $elapsed += 0.5
-    }
-    if ($p.HasExited) {
-        throw "Supervisor process exited prematurely with exit code $($p.ExitCode)."
-    }
-    Write-Host "Supervisor launched with PID $($p.Id). Check logs/supervisor.pid."
+    $supPid = Wait-SupervisorPidAcknowledgement -Process $p -PidFile $supervisorPidFile -TimeoutSeconds 10
+    Write-Host "TransactX Local Staging Supervisor started with PID $supPid (Process ID $($p.Id))."
 }

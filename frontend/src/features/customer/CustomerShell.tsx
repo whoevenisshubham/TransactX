@@ -99,13 +99,17 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
     };
   }, [token, onLogout]);
 
-  async function refreshQueue(scopedQueue = queue) {
-    if (!scopedQueue) return;
+  async function loadQueueIntents(scopedQueue: OfflineIntentQueue) {
     const states: OfflineIntent["state"][] = ["QUEUED", "SYNCING", "SYNCED", "RETRYABLE", "FAILED"];
     const records = (
       await Promise.all(states.map((state) => scopedQueue.listByState(state)))
     ).flat();
-    setQueueIntents(records.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)));
+    return records.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+  }
+
+  async function refreshQueue(scopedQueue = queue) {
+    if (!scopedQueue) return;
+    setQueueIntents(await loadQueueIntents(scopedQueue));
   }
 
   const refreshGenRef = useRef(0);
@@ -242,6 +246,11 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
+    void loadQueueIntents(queue).then((records) => {
+      if (active) {
+        setQueueIntents(records);
+      }
+    });
     void runReplayAndSchedule();
 
     return () => {

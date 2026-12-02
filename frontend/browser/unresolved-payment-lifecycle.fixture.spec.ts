@@ -1365,4 +1365,100 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     expect(durableIntents[0].state).toBe("RESOLVED_FAILED");
     expect(durableIntents[0].paymentId).toBe("pmt-e2e19-fail");
   });
+
+  // E2E-20: Definitive failure returned via Check status retires both request IDs before next unedited retry
+  test("E2E-20: Check status returning TERMINAL_FAILED retires idempotencyKey and clientRequestId for subsequent submission", async ({ page }) => {
+    const postAttempts: Array<{ idempotencyKey: string | undefined; clientRequestId: string | undefined }> = [];
+
+    await setupStandardMocks(page, {
+      postPaymentHandler: async (route, request) => {
+        const headers = request.headers();
+        postAttempts.push({
+          idempotencyKey: headers["idempotency-key"],
+          clientRequestId: headers["x-request-id"],
+        });
+
+        if (postAttempts.length === 1) {
+          await route.fulfill({
+            status: 500,
+            headers: { "access-control-allow-origin": "http://127.0.0.1:4173" },
+            contentType: "application/json",
+            body: JSON.stringify({ error: { code: "UPSTREAM_ERROR", message: "Transient gateway failure" } }),
+          });
+          return;
+        }
+
+        await route.fulfill({
+          status: 201,
+          headers: { "access-control-allow-origin": "http://127.0.0.1:4173" },
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              id: "pmt-e2e20-ok",
+              amountPaise: 10000,
+              currency: "INR",
+              origin: "ONLINE",
+              state: "COMPLETED",
+              createdAt: new Date().toISOString(),
+              completedAt: new Date().toISOString(),
+              senderName: "Alice Tester",
+              senderPaymentIdentifier: "alice@transactx",
+              receiverName: "Merchant Bob",
+              receiverPaymentIdentifier: "bob@transactx",
+              direction: "SENT",
+            },
+          }),
+        });
+      },
+      idempotencyHandler: async (route) => {
+        await route.fulfill({
+          status: 200,
+          headers: { "access-control-allow-origin": "http://127.0.0.1:4173" },
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              id: "pmt-e2e20-fail",
+              amountPaise: 10000,
+              currency: "INR",
+              origin: "ONLINE",
+              state: "FAILED",
+              failureReason: "Declined by issuer after status check",
+              createdAt: new Date().toISOString(),
+              completedAt: new Date().toISOString(),
+              senderName: "Alice Tester",
+              senderPaymentIdentifier: "alice@transactx",
+              receiverName: "Merchant Bob",
+              receiverPaymentIdentifier: "bob@transactx",
+              direction: "SENT",
+            },
+          }),
+        });
+      },
+    });
+
+    await page.goto("/pay");
+    await page.getByLabel("Recipient TransactX payment ID").fill("bob@transactx");
+    await page.getByRole("button", { name: "Find", exact: true }).click();
+    await page.getByLabel("Amount in Indian rupees").fill("100.00");
+    await page.getByRole("button", { name: "Review payment" }).click();
+    await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
+
+    await expect(page.getByRole("heading", { name: "We couldn't confirm the response" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Check status" }).click();
+    await expect(page.getByText("Declined by issuer after status check")).toBeVisible();
+
+    // Immediately re-submit without editing recipient or amount
+    await page.getByRole("button", { name: "Review payment" }).click();
+    await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
+    await expect(page.getByRole("heading", { name: /Payment complete/ })).toBeVisible();
+
+    expect(postAttempts.length).toBe(2);
+    expect(postAttempts[0].idempotencyKey).toBeTruthy();
+    expect(postAttempts[0].clientRequestId).toBeTruthy();
+    expect(postAttempts[1].idempotencyKey).toBeTruthy();
+    expect(postAttempts[1].clientRequestId).toBeTruthy();
+    expect(postAttempts[1].idempotencyKey).not.toBe(postAttempts[0].idempotencyKey);
+    expect(postAttempts[1].clientRequestId).not.toBe(postAttempts[0].clientRequestId);
+  });
 });

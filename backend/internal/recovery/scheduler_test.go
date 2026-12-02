@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"sync"
 	"testing"
@@ -11,7 +12,11 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/transactx/backend/internal/accounts"
+	"github.com/transactx/backend/internal/bank"
+	"github.com/transactx/backend/internal/bankservice"
 	"github.com/transactx/backend/internal/payments"
+	"github.com/transactx/backend/internal/recipients"
 )
 
 type testData struct {
@@ -104,6 +109,9 @@ func setupTestDB(t *testing.T) *testData {
 			if err == nil {
 				defer tx.Rollback(bgCtx)
 				_, _ = tx.Exec(bgCtx, `SET LOCAL session_replication_role = 'replica'`)
+				_, _ = tx.Exec(bgCtx, `DELETE FROM ledger_entries WHERE ledger_transaction_id IN (SELECT id FROM ledger_transactions WHERE payment_id IN (SELECT id FROM payments WHERE initiated_by_user_id = $1))`, userID)
+				_, _ = tx.Exec(bgCtx, `DELETE FROM ledger_transactions WHERE payment_id IN (SELECT id FROM payments WHERE initiated_by_user_id = $1)`, userID)
+				_, _ = tx.Exec(bgCtx, `DELETE FROM payment_bank_operations WHERE payment_id IN (SELECT id FROM payments WHERE initiated_by_user_id = $1)`, userID)
 				_, _ = tx.Exec(bgCtx, `DELETE FROM payment_state_transitions WHERE payment_id IN (SELECT id FROM payments WHERE initiated_by_user_id = $1)`, userID)
 				_, _ = tx.Exec(bgCtx, `DELETE FROM recovery_attempts WHERE payment_id IN (SELECT id FROM payments WHERE initiated_by_user_id = $1)`, userID)
 				_, _ = tx.Exec(bgCtx, `DELETE FROM recovery_jobs WHERE payment_id IN (SELECT id FROM payments WHERE initiated_by_user_id = $1)`, userID)
@@ -658,20 +666,69 @@ func TestRecovery_BusinessScenario_InterruptedSaga_LedgerConservation(t *testing
 	defer td.cleanFn()
 	ctx := context.Background()
 
-	// 1. Seed accounts with initial balance
+	// 1. Seed central and participant bank accounts with initial balance
 	initialBalance := int64(10000)
 	paymentAmount := int64(2500) // ₹25.00
 	_, err := td.pool.Exec(ctx, "UPDATE accounts SET balance_paise = $1 WHERE id IN ($2, $3)", initialBalance, td.acc1ID, td.acc2ID)
 	if err != nil {
 		t.Fatalf("seed balance: %v", err)
 	}
+	_, err = td.pool.Exec(ctx, `
+		INSERT INTO bank_a.accounts (id, account_number, balance_paise, status)
+		VALUES ($1, $2, $3, 'ACTIVE'), ($4, $5, $3, 'ACTIVE')`,
+		td.acc1ID, "banka-acc1-"+td.acc1ID.String()[:12], initialBalance,
+		td.acc2ID, "banka-acc2-"+td.acc2ID.String()[:12])
+	if err != nil {
+		t.Fatalf("seed participant accounts: %v", err)
+	}
+	defer func() {
+		bgCtx := context.Background()
+		_, _ = td.pool.Exec(bgCtx, `DELETE FROM bank_a.ledger_entries WHERE payment_id IN (SELECT id FROM payments WHERE initiated_by_user_id = $1)`, td.userID)
+		_, _ = td.pool.Exec(bgCtx, `DELETE FROM bank_a.operations WHERE payment_id IN (SELECT id FROM payments WHERE initiated_by_user_id = $1)`, td.userID)
+		_, _ = td.pool.Exec(bgCtx, `DELETE FROM bank_a.accounts WHERE id IN ($1, $2)`, td.acc1ID, td.acc2ID)
+	}()
+
+	bankAServer := httptest.NewServer(bankservice.Handler(bankservice.NewService(td.pool)))
+	defer bankAServer.Close()
+	bankAClient, err := bank.NewHTTPClient(bankAServer.URL, bankAServer.Client())
+	if err != nil {
+		t.Fatalf("create bank HTTP client: %v", err)
+	}
+	adapters := map[uuid.UUID]bank.BankAdapter{
+		td.bankID: bankAClient,
+	}
+	executionTargets := map[payments.RouteKey][]payments.ExecutionTarget{
+		{SourceBankID: td.bankID, DestinationBankID: td.bankID}: {
+			{
+				CandidateID:        "direct",
+				ExecutionTargetID:  "RAIL-A",
+				SourceAdapter:      bankAClient,
+				DestinationAdapter: bankAClient,
+			},
+		},
+	}
+	paymentSvc := payments.NewServiceWithExecutionTargets(
+		accounts.NewRepository(td.pool),
+		recipients.NewRepository(td.pool),
+		payments.NewRepository(td.pool),
+		adapters,
+		executionTargets,
+		nil,
+		payments.SelectionModeAdaptive,
+		"",
+	)
 
 	// 2. Create routed payment in PROCESSING state
 	pID := uuid.New()
 	query := `
-		INSERT INTO payments (id, initiated_by_user_id, sender_account_id, receiver_account_id, amount_paise, currency, origin, state, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, 'INR', 'ONLINE', 'PROCESSING', NOW(), NOW())`
-	_, err = td.pool.Exec(ctx, query, pID, td.userID, td.acc1ID, td.acc2ID, paymentAmount)
+		INSERT INTO payments (
+			id, initiated_by_user_id, sender_account_id, receiver_account_id,
+			amount_paise, currency, origin, state,
+			source_bank_id, destination_bank_id, source_bank_account_id, destination_bank_account_id,
+			created_at, updated_at
+		)
+		VALUES ($1, $2, $3, $4, $5, 'INR', 'ONLINE', 'PROCESSING', $6, $6, $3, $4, NOW(), NOW())`
+	_, err = td.pool.Exec(ctx, query, pID, td.userID, td.acc1ID, td.acc2ID, paymentAmount, td.bankID)
 	if err != nil {
 		t.Fatalf("insert test payment: %v", err)
 	}
@@ -727,65 +784,30 @@ func TestRecovery_BusinessScenario_InterruptedSaga_LedgerConservation(t *testing
 		t.Fatal("worker-1 stale attempt completion must be rejected")
 	}
 
-	// 7. Worker 2 resumes payment, executes atomic settlement, and completes attempt with epoch 2
-	tx, err := td.pool.Begin(ctx)
+	// 7. Worker 2 executes the actual production recovery scheduler path (resumes saga, settles ledger, completes epoch 2)
+	sched2, err := NewScheduler(td.repo, paymentSvc, Config{
+		WorkerID:       "worker-2",
+		LeaseDuration:  30 * time.Second,
+		AttemptTimeout: 10 * time.Second,
+	})
 	if err != nil {
-		t.Fatalf("begin tx: %v", err)
+		t.Fatalf("new worker-2 scheduler: %v", err)
 	}
-	defer tx.Rollback(ctx)
-
-	ledgerTxID := uuid.New()
-	_, err = tx.Exec(ctx, "INSERT INTO ledger_transactions (id, payment_id, created_at) VALUES ($1, $2, NOW())", ledgerTxID, pID)
-	if err != nil {
-		t.Fatalf("insert ledger_transactions: %v", err)
-	}
-
-	// 1 debit for sender
-	_, err = tx.Exec(ctx, "INSERT INTO ledger_entries (id, ledger_transaction_id, account_id, entry_type, amount_paise, created_at) VALUES ($1, $2, $3, 'DEBIT', $4, NOW())",
-		uuid.New(), ledgerTxID, td.acc1ID, paymentAmount)
-	if err != nil {
-		t.Fatalf("insert debit: %v", err)
+	if err := sched2.ProcessJob(ctx, w2Job); err != nil {
+		t.Fatalf("worker-2 ProcessJob failed: %v", err)
 	}
 
-	// 1 credit for receiver
-	_, err = tx.Exec(ctx, "INSERT INTO ledger_entries (id, ledger_transaction_id, account_id, entry_type, amount_paise, created_at) VALUES ($1, $2, $3, 'CREDIT', $4, NOW())",
-		uuid.New(), ledgerTxID, td.acc2ID, paymentAmount)
+	// Re-invoking Resume on the settled payment must be an idempotent no-op with zero duplicate ledger impact
+	replayRes, err := paymentSvc.Resume(ctx, pID)
 	if err != nil {
-		t.Fatalf("insert credit: %v", err)
+		t.Fatalf("idempotent replay Resume failed: %v", err)
 	}
-
-	// Update payment state to COMPLETED
-	_, err = tx.Exec(ctx, "UPDATE payments SET state = 'COMPLETED', completed_at = NOW(), updated_at = NOW() WHERE id = $1", pID)
-	if err != nil {
-		t.Fatalf("update payment to completed: %v", err)
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatalf("commit settlement: %v", err)
-	}
-
-	// Complete attempt with Worker 2 (epoch 2)
-	w2Req := CompleteAttemptRequest{
-		AttemptID:  *w2Job.LastAttemptID,
-		PaymentID:  pID,
-		LeaseEpoch: 2,
-		WorkerID:   "worker-2",
-		NewStatus:  JobStatusResolved,
-		DueAt:      time.Now().UTC(),
-		StateAfter: "COMPLETED",
-		Result:     "COMPLETED",
-		ReasonCode: ReasonCompleted,
-	}
-	w2Ok, err := td.repo.CompleteAttempt(ctx, w2Req)
-	if err != nil {
-		t.Fatalf("worker-2 complete attempt error: %v", err)
-	}
-	if !w2Ok {
-		t.Fatal("worker-2 attempt completion should succeed")
+	if replayRes.Status != payments.ResumeStatusNoOp || !replayRes.Terminal {
+		t.Fatalf("expected TERMINAL NO_OP on replay Resume, got status=%s terminal=%v", replayRes.Status, replayRes.Terminal)
 	}
 
 	// 8. Financial Business Invariant Verifications:
-	// a. Exactly 1 payment record
+	// a. Exactly 1 payment record in COMPLETED state
 	var paymentCount int
 	var paymentState string
 	err = td.pool.QueryRow(ctx, "SELECT count(*), max(state) FROM payments WHERE id = $1", pID).Scan(&paymentCount, &paymentState)
@@ -793,14 +815,18 @@ func TestRecovery_BusinessScenario_InterruptedSaga_LedgerConservation(t *testing
 		t.Fatalf("expected 1 completed payment, got count=%d, state=%s, err=%v", paymentCount, paymentState, err)
 	}
 
-	// b. Exactly 1 central ledger transaction
+	// b. Exactly 1 central ledger transaction created by production recovery
 	var ledgerTxCount int
+	var ledgerTxID uuid.UUID
 	err = td.pool.QueryRow(ctx, "SELECT count(*) FROM ledger_transactions WHERE payment_id = $1", pID).Scan(&ledgerTxCount)
 	if err != nil || ledgerTxCount != 1 {
 		t.Fatalf("expected 1 ledger transaction, got %d, err=%v", ledgerTxCount, err)
 	}
+	if err := td.pool.QueryRow(ctx, "SELECT id FROM ledger_transactions WHERE payment_id = $1", pID).Scan(&ledgerTxID); err != nil {
+		t.Fatalf("load ledger transaction id: %v", err)
+	}
 
-	// c. Exactly 1 effective DEBIT and 1 effective CREDIT
+	// c. Exactly 1 effective DEBIT and 1 effective CREDIT, plus balanced central and bank account balances
 	var debitCount, creditCount int
 	var debitSum, creditSum int64
 	err = td.pool.QueryRow(ctx, `
@@ -823,6 +849,38 @@ func TestRecovery_BusinessScenario_InterruptedSaga_LedgerConservation(t *testing
 	}
 	if debitSum != creditSum {
 		t.Fatalf("double-entry invariant violated: debit=%d != credit=%d", debitSum, creditSum)
+	}
+
+	var senderBal, receiverBal int64
+	if err := td.pool.QueryRow(ctx, "SELECT balance_paise FROM accounts WHERE id = $1", td.acc1ID).Scan(&senderBal); err != nil {
+		t.Fatalf("query sender central balance: %v", err)
+	}
+	if err := td.pool.QueryRow(ctx, "SELECT balance_paise FROM accounts WHERE id = $1", td.acc2ID).Scan(&receiverBal); err != nil {
+		t.Fatalf("query receiver central balance: %v", err)
+	}
+	if senderBal != initialBalance-paymentAmount || receiverBal != initialBalance+paymentAmount {
+		t.Fatalf("central account balance mismatch: sender=%d (want %d), receiver=%d (want %d)",
+			senderBal, initialBalance-paymentAmount, receiverBal, initialBalance+paymentAmount)
+	}
+
+	var bankSenderBal, bankReceiverBal int64
+	if err := td.pool.QueryRow(ctx, "SELECT balance_paise FROM bank_a.accounts WHERE id = $1", td.acc1ID).Scan(&bankSenderBal); err != nil {
+		t.Fatalf("query sender bank balance: %v", err)
+	}
+	if err := td.pool.QueryRow(ctx, "SELECT balance_paise FROM bank_a.accounts WHERE id = $1", td.acc2ID).Scan(&bankReceiverBal); err != nil {
+		t.Fatalf("query receiver bank balance: %v", err)
+	}
+	if bankSenderBal != initialBalance-paymentAmount || bankReceiverBal != initialBalance+paymentAmount {
+		t.Fatalf("bank account balance mismatch: sender=%d (want %d), receiver=%d (want %d)",
+			bankSenderBal, initialBalance-paymentAmount, bankReceiverBal, initialBalance+paymentAmount)
+	}
+
+	var opCount int
+	if err := td.pool.QueryRow(ctx, "SELECT count(*) FROM payment_bank_operations WHERE payment_id = $1", pID).Scan(&opCount); err != nil {
+		t.Fatalf("query payment bank operations: %v", err)
+	}
+	if opCount != 4 {
+		t.Fatalf("expected 4 bank operations (hold, provisional-credit, confirm-hold, finalize-credit), got %d", opCount)
 	}
 
 	// d. Correct attempt history: 2 attempts (Worker 1 epoch 1, Worker 2 epoch 2)

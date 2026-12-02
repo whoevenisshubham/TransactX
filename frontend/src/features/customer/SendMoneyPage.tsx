@@ -488,11 +488,15 @@ export function SendMoneyPage({
       } else if (outcome === "TERMINAL_FAILED") {
         await unresolvedStore.resolveTerminal(activeRequestId, "RESOLVED_FAILED", existing.id);
         setUnresolvedIntent(null);
+        setIdempotencyKey(null);
+        setClientRequestId(null);
         setError(existing.failureReason || "Payment failed.");
         setStage("form");
       } else if (outcome === "TERMINAL_REVERSED") {
         await unresolvedStore.resolveTerminal(activeRequestId, "RESOLVED_REVERSED", existing.id);
         setUnresolvedIntent(null);
+        setIdempotencyKey(null);
+        setClientRequestId(null);
         setError("Payment was reversed.");
         setStage("form");
       } else {
