@@ -10,8 +10,9 @@ stateDiagram-v2
     BANK_SETTLED_CENTRAL_PENDING --> COMPLETED: Worker/Resume repairs central ledger only
     PROCESSING --> PENDING_RECONCILIATION: Bank timeout, transport drop, or unknown response
     PENDING_RECONCILIATION --> COMPLETED: Recovery GetOperationStatus confirms bank settled
-    PENDING_RECONCILIATION --> REVERSED: Definite bank failure + hold released / credit reversed
-    PENDING_RECONCILIATION --> FAILED: Definite failure prior to fund movement
+    PENDING_RECONCILIATION --> FAILED: Definite bank failure + hold released
+    PENDING_RECONCILIATION --> REVERSED: Admin or post-credit reversal
+    PENDING_RECONCILIATION --> PENDING_RECONCILIATION: Compensation incomplete (retained for retry)
     COMPLETED --> [*]
     REVERSED --> [*]
     FAILED --> [*]

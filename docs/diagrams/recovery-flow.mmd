@@ -23,11 +23,12 @@ sequenceDiagram
             BB-->>W: SETTLED
             W->>BA: CONFIRM_HOLD(confirm_op_id)
             W->>BB: FINALIZE_CREDIT(finalize_op_id)
-            W->>PG: Settle central double-entry ledger -> COMPLETED (if lease_epoch matches)
+            W->>PG: Resume -> settle central double-entry ledger -> COMPLETED
+            W->>PG: CompleteAttempt (update recovery_jobs/attempts if lease_epoch matches)
         else Bank reports definite failure
             BB-->>W: FAILED
             W->>BA: RELEASE_HOLD(release_op_id)
-            W->>PG: Transition -> REVERSED (compensation recorded)
+            W->>PG: Transition -> FAILED (or retain PENDING_RECONCILIATION if compensation fails) + CompleteAttempt
         else Bank unreachable / unknown
             BB-->>W: Timeout / 503
             W->>PG: Retain PENDING_RECONCILIATION, schedule backoff retry

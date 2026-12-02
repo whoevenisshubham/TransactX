@@ -4,9 +4,9 @@ stateDiagram-v2
     SYNCING --> SYNCING: Lease heartbeat / expiry check
     SYNCING --> COMPLETED: POST 200/201 terminal (COMPLETED / duplicate idempotency key)
     SYNCING --> COMPLETED: Active GET /payments/idempotency/{key} confirms terminal
-    SYNCING --> RETRYABLE: 5xx / timeout / 401/403 / lost network / expired lease
+    SYNCING --> RETRYABLE: 408 / 429 / 5xx / timeout / network drop / expired lease
     RETRYABLE --> SYNCING: Backoff elapsed + user manually retries or reconnects
-    SYNCING --> FAILED: Definitive 4xx validation or policy rejection
+    SYNCING --> FAILED: 401 / 403 / 4xx validation or policy rejection
     QUEUED --> [*]: Switched account cannot replay another ownerUserId queue
     COMPLETED --> [*]
     FAILED --> [*]

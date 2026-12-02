@@ -28,7 +28,9 @@ artifacts/*
 !artifacts/rc1-8e1efb0/
 !artifacts/rc1-8e1efb0/**
 !artifacts/v2/
+artifacts/v2/*
 !artifacts/v2/crash_matrix/
+artifacts/v2/crash_matrix/*
 !artifacts/v2/crash_matrix/run-1791811599-windows/
 !artifacts/v2/crash_matrix/run-1791811599-windows/**
 .agents/

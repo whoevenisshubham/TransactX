@@ -1,15 +1,15 @@
 # Git Branch Inventory & Cleanup Ledger
 
-Inspected against `origin/release/transactx-v2` (`6931a94`) and GitHub Pull Requests #1–#33.
+Inspected against `origin/release/transactx-v2` (`6931a94`) and GitHub Pull Requests #1–#34 (`10` active/retained remote branches after pruning `30` verified-merged historical branches; `origin/HEAD -> origin/release/transactx-v2`).
 
-## Active Development & Release Branches (Retained)
+## Active Development & Release Branches (10 Remote Branches Retained)
 
 | Branch | Head SHA | Last Commit Date | Associated PR | Status vs `release/transactx-v2` | Action / Rationale |
 |---|---|---|---|---|---|
 | `release/transactx-v2` | `6931a94` | 2026-11-11 | Default / Prod target | Base (`0`/`0`) | **Keep** — GitHub default, Vercel Production & Render branch |
 | `feat/uiux-redesign` | `ae01110` | 2026-11-28 | PR #33 (Open) | Ahead 36 | **Keep** — Active PR #33 head & Vercel Preview branch |
-| `chore/repository-professionalisation` | Stacked | 2026-12-02 | Stacked PR -> `feat/uiux-redesign` | Stacked on #33 | **Active** — Repository-wide professionalisation overhaul |
-| `feat/frontend-rebuild-v4` | `64ddb2b` | 2026-11-24 | PR #32 (Open Draft) | Ahead 25 | **Keep** — Preserved while Draft PR #32 remains open |
+| `chore/repository-professionalisation` | Stacked on #33 | 2026-12-02 | PR #34 (Open, target `feat/uiux-redesign`) | Stacked on `ae01110` | **Active** — Repository-wide professionalisation & PR #34 final quality gate |
+| `feat/frontend-rebuild-v4` | `64ddb2b` | 2026-11-24 | PR #32 (Open Draft) | Ahead 25 (`0` unique vs #33) | **Pending owner decision** — Exact ancestor of `feat/uiux-redesign` (`ae01110`); `0` unique commits (`git log origin/feat/uiux-redesign..origin/feat/frontend-rebuild-v4` is empty) — close Draft PR #32 as superseded once PR #33 is reviewed |
 | `release/transactx-rc1` | `2cfaa10` | 2026-09-30 | PR #21 (Closed/Merged) | Merged (`behind=203, ahead=0`) | **Keep** — Named release candidate milestone anchor |
 | `m1/foundation` | `2b9f6e6` | 2026-09-30 | Base of PR #17–#21 | Merged (`behind=202, ahead=0`) | **Keep** — Historical milestone integration base |
 

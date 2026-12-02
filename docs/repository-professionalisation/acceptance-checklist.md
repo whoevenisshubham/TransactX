@@ -1,8 +1,9 @@
 # Repository Professionalisation Acceptance Checklist
 
 - **Branch:** `chore/repository-professionalisation` (branched from `feat/uiux-redesign` at `ae01110719f8a58db7897e48408e60d838397834`)
+- **PR #34:** [#34](https://github.com/whoevenisshubham/TransactX/pull/34) (`chore/repository-professionalisation` -> `feat/uiux-redesign`, unmerged)
 - **Base PR:** [#33](https://github.com/whoevenisshubham/TransactX/pull/33) (`feat/uiux-redesign` -> `release/transactx-v2`)
-- **Draft PR:** [#32](https://github.com/whoevenisshubham/TransactX/pull/32) (`feat/frontend-rebuild-v4` -> `release/transactx-v2`)
+- **Draft PR:** [#32](https://github.com/whoevenisshubham/TransactX/pull/32) (`feat/frontend-rebuild-v4` -> `release/transactx-v2`; exact ancestor of `ae01110`, `0` unique commits — recommended to close as superseded)
 
 Status legend: `[x]` Implemented and verified | `[~]` Partially completed | `[!]` Blocked | `[ ]` Not completed | `[N/A]` Genuinely not applicable
 
@@ -10,10 +11,10 @@ Status legend: `[x]` Implemented and verified | `[~]` Partially completed | `[!]
 
 | Workstream | Baseline (`0b9e4fb`, `467adde`, `ae01110`) | Overhaul Executed on `chore/repository-professionalisation` | Verification Status |
 |---|---|---|---|
-| Frontend source audit & fixes | Deleted 5 unused files in `src/public/`, removed 12 divider lines in `main.tsx` | Removed dead `theme.tsx` & unused `ArchitectureTopologyDiagram.tsx`, removed `@tanstack/react-query` (`index` chunk `-25 kB`), fixed `SpotlightCard` `ACCENT_MAP`, `AnimatedCounter`, `CommandPalette`, `SendMoneyPage` unmount races, typed `Reconciliation` & `IntegrityProof`, extracted shared `ConsoleSkeleton`, fixed all 23 unused errors (`e4a191b`) | Verified (`oxlint`, `tsc -b`, `node --test` 135/135, Vite build) |
-| Frontend lint/format tooling | Added `typecheck` alias; ESLint failed due to TS 7.0 peer dep | Configured `oxlint@^1.96.0` (TS 7 native) + `prettier@^3.10.1` across 105 TS/TSX files, separated `lint`/`typecheck`/`format:check`, wired into `release-validation.yml` (`e4a191b`, `f29cbea`, `8ee812b`) | Verified (0 lint errors, 0 type errors, Prettier clean) |
+| Frontend source audit & fixes | Deleted 5 unused files in `src/public/`, removed 12 divider lines in `main.tsx` | Removed dead `theme.tsx`, `ArchitectureTopologyDiagram.tsx`, `@tanstack/react-query` (`index` chunk `-25 kB`); fixed `SpotlightCard`, `AnimatedCounter`, `CommandPalette`, `BlueprintExplorerModal`, `MerkleView` keyboard selection, `WorkspaceShell` `workspace` prop, `HealthObservationCard` pure render, `exhaustive-deps`, `set-state-in-effect`, and typed ops contracts (`e4a191b`, PR #34 follow-ups) | Verified (`oxlint` `0` err / `38` WAI-ARIA `prefer-tag-over-role`, `tsc -b`, `135/135`, `160/160` Playwright, `3/3` offline-shell) |
+| Frontend lint/format tooling | Added `typecheck` alias; ESLint failed due to TS 7.0 peer dep | Configured `oxlint@^1.96.0` + `prettier@^3.10.1` across 105 TS/TSX files, triaged all 113 warnings down to 38 justified WAI-ARIA `prefer-tag-over-role` notices, enforced in `release-validation.yml` | Verified (`0` errors, Prettier clean) |
 | Frontend dependency audit | Uninstalled `@radix-ui/react-dropdown-menu` | Inventoried all 15 runtime + 16 dev deps (`dependency-inventory.md`), dropped unused `@tanstack/react-query`, moved Vite/TS tooling to `devDependencies` (`e4a191b`) | Verified (`npm run build`, `npm test`) |
-| Backend Go audit | Ran `go vet ./...`, `go test ./...`, `govulncheck ./...` | Wired `BANK_A_SERVICE_TOKEN`/`BANK_B_SERVICE_TOKEN`, fixed `worker.go` cancel race & `chaos/controller.go` RLock, fixed `projections` transient vs missing distinction, UTF-8 `truncateString`, `telemetry/store.go` `rows.Err()`, `databaseHealth` nil DB guard, `MaxBytesReader`, `mime.ParseMediaType`, deduplicated investigator adapters (`e4410aa`) | Verified (`go test ./...`, `go test -race -count=1 ./...`, `go vet ./...`, `govulncheck ./...`) |
+| Backend Go audit | Ran `go vet ./...`, `go test ./...`, `govulncheck ./...` | Wired bank service tokens, fixed worker/chaos races, `projections` `GetEvent` error backoff/non-stall, `telemetry` `GetTrace` fail-closed partial/corrupt-JSON protection, UTF-8 truncation, `MaxBytesReader`, `mime.ParseMediaType`, adapter deduplication, `gofmt -l` `0` + `.gitattributes` LF rule & CI gate (`e4410aa`, PR #34 follow-ups) | Verified (`go test ./...`, `-race`, `go vet`, `gofmt -l`, `govulncheck`) |
 | SQL migrations & database docs | Counted 66 migrations (of 69 SQL files) | Classified all 69 SQL files (`66` migrations `000001`–`000033` + `3` verification SQL scripts), updated `docs/database.md` (`000020`–`000033` parity, schema ownership, `scenario_type`, micro-USD bounds), preserved `.up.sql` checksum immutability | Verified (`database_test`, `docs/database.md` cross-checked) |
 | PowerShell, shell & deploy scripts | Untouched | Audited `16` `.ps1`, `8` `.sh`, `render.yaml`, env templates; added `BANK_*_SERVICE_TOKEN` to `.env.example`, fixed `TX_RECOVERY_LEASE` env keys, fixed `psql` exit check in `test-restore-safety.ps1`, guarded `$PgCtl` in `verify-merkle-postgres-restart.ps1` (`f29cbea`) | Verified (reviewed & committed) |
 | Comments audit | Removed 12 lines in `main.tsx` | Audited Go/TS/SQL comments, removed misleading `FOR UPDATE SKIP LOCKED` & stale `4-step` / resolved Future Work notes, preserved financial invariants | Verified (`e4410aa`, `e4a191b`) |
@@ -86,7 +87,7 @@ Status legend: `[x]` Implemented and verified | `[~]` Partially completed | `[!]
 - [x] Go tests passed (`go test ./...` exited 0 across all packages)
 - [x] Race tests run or limitation documented (`go test -race -count=1 ./...` passed across all packages on Windows `amd64`)
 - [x] Go vet passed (`go vet ./...` exited 0)
-- [~] gofmt verified (All 276 `.go` files appear in `gofmt -l` on Windows solely due to CRLF checkout line endings in `.gitattributes`, as `.go` lacks `eol=lf`; zero syntax or indentation anomalies found)
+- [x] gofmt verified (Added `*.go text eol=lf` in `.gitattributes`, normalized formatting with `gofmt -w .` -> `gofmt -l .` returns 0 files, and added explicit `Format check (gofmt)` step in `.github/workflows/release-validation.yml`)
 
 ### E. Database
 - [x] Every SQL file classified (`66` migrations `000001`–`000033` + `3` verification SQL scripts under `deploy/verification/`)
@@ -211,7 +212,7 @@ Status legend: `[x]` Implemented and verified | `[~]` Partially completed | `[!]
 - [x] Active naming convention documented (`branch-inventory.md` & `CONTRIBUTING.md`)
 - [x] Critical branches retained (`release/transactx-v2`, `feat/uiux-redesign`, `feat/frontend-rebuild-v4`, `release/transactx-rc1`, `m1/foundation`)
 - [x] Historical work preserved (no tags, commits, or unmerged branches deleted)
-- [x] Final branch list recorded (`branch-inventory.md`)
+- [x] Final branch list recorded (`branch-inventory.md` — `10` remote branches on `origin`, PR #32 superseded analysis)
 
 ### N. GitHub
 - [x] PR template reviewed (`.github/PULL_REQUEST_TEMPLATE.md`)
@@ -223,26 +224,26 @@ Status legend: `[x]` Implemented and verified | `[~]` Partially completed | `[!]
 - [x] Dependency management reviewed (`dependency-inventory.md` + `govulncheck`)
 - [x] Repository metadata reviewed (description, homepage `https://transactx-frontend.vercel.app`, 8 topics verified)
 - [x] Badge accuracy verified (`README.md` CI workflow badges target `release-validation.yml` & `auth-provider-postgres.yml` on `feat/uiux-redesign`)
-- [ ] Final PR diff inspected *(inspect after creating stacked PR)*
+- [ ] Final PR diff inspected *(verify against final PR #34 head after push)*
 
 ### O. Final verification
-- [x] Frontend lint passed (`npm run lint` -> `0 errors`, `113 warnings` across `153` files)
+- [x] Frontend lint passed (`npm run lint` -> `0 errors`, `38` intentional WAI-ARIA `prefer-tag-over-role` warnings across `153` files)
 - [x] Frontend typecheck passed (`npm run typecheck` -> `tsc -b --pretty false`, `0` errors)
 - [x] Frontend formatting check passed (`npm run format:check` -> `All matched files use Prettier code style!`)
 - [x] Frontend unit tests passed (`npm test` -> `135/135` passed via `node --import tsx --test`)
 - [x] Money tests passed (`npm run test:money` -> exited `0`)
-- [x] Frontend build passed (`npm run build` -> Vite built in `1.40s`)
-- [x] Playwright suite passed (`npx playwright test --workers=2` -> `160/160` passed in `7.1m`)
+- [x] Frontend build passed (`npm run build` -> Vite built cleanly)
+- [x] Playwright suite passed (`npx playwright test --workers=2` -> `160/160` passed in `6.9m`)
 - [x] Axe checks passed (verified inside Playwright fixture suite across 14 axe-core specs)
-- [x] Offline-shell suite passed (`npm run test:browser:offline-shell` -> `3/3` passed in `13.5s`)
+- [x] Offline-shell suite passed (`npm run test:browser:offline-shell` -> `3/3` passed in `13.4s`)
 - [x] Backend tests passed (`go test ./...` -> all packages exited `0`)
 - [x] Backend race tests run or limitation documented (`go test -race -count=1 ./...` -> all packages exited `0`)
 - [x] Go vet passed (`go vet ./...` -> exited `0`)
-- [x] Static analysis run or limitation documented (`oxlint`, `tsc -b`, `go vet` -> `0` errors)
+- [x] Static analysis run or limitation documented (`oxlint`, `tsc -b`, `go vet`, `gofmt -l` -> `0` errors)
 - [x] Vulnerability scan completed or limitations documented (`govulncheck ./...` -> `No vulnerabilities found.`)
 - [x] Secret scan completed (`788` tracked files scanned -> `0` hits)
-- [x] Markdown links verified (`130` relative links across `7` docs -> `0` missing)
-- [x] Mermaid diagrams verified (`8` `.mmd` + `8` `.svg` rendered exit `0`)
+- [x] Markdown links verified (`130` relative links across `10` docs -> `0` missing)
+- [x] Mermaid diagrams verified (`8` `.mmd` + `8` `.svg` including re-rendered `offline-replay.svg`, `payment-flow.svg`, `recovery-flow.svg`)
 - [x] Images verified (`16` live Preview PNGs inspected with `read_file`)
 - [x] Git diff checked (`git diff --check` exited `0`)
-- [ ] Final PR checks passed *(verify GitHub Actions & stacked PR view after push)*
+- [ ] Final PR checks passed *(verify GitHub Actions & Vercel Preview on final PR #34 head after push)*
