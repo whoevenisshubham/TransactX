@@ -59,9 +59,14 @@ export function subscribeOperationalEvents(
   const fetchImpl = options.fetchImpl ?? fetch;
   const reconnectDelayMs = options.reconnectDelayMs ?? 1000;
   const staleAfterMs = options.staleAfterMs ?? 35000;
-  const network = options.network ?? (typeof window === "undefined" ? undefined : {
-    events: window, isOnline: () => navigator.onLine,
-  });
+  const network =
+    options.network ??
+    (typeof window === "undefined"
+      ? undefined
+      : {
+          events: window,
+          isOnline: () => navigator.onLine,
+        });
   let stopped = false;
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   let watchdogTimer: ReturnType<typeof setTimeout> | undefined;
@@ -121,7 +126,8 @@ export function subscribeOperationalEvents(
       if (!stopped) {
         onStatus("disconnected");
         onHint({ event: "gap", topics: ["all"], reason: "stream_disconnected" });
-        if (!network || network.isOnline()) reconnectTimer = setTimeout(() => void connect(), reconnectDelayMs);
+        if (!network || network.isOnline())
+          reconnectTimer = setTimeout(() => void connect(), reconnectDelayMs);
       }
     }
   };

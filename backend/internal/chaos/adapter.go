@@ -218,4 +218,3 @@ func (a *ChaosAdapter) GetOperationPresence(ctx context.Context, paymentID, oper
 	}
 	return presenceReader.GetOperationPresence(ctx, paymentID, operationID)
 }
-

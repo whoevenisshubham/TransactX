@@ -18,6 +18,11 @@ type httpOpsEvidenceSource struct {
 	ops *operations.Service
 }
 
+// NewEvidenceSource adapts operations.Service to investigator.EvidenceJSONSource.
+func NewEvidenceSource(ops *operations.Service) investigator.EvidenceJSONSource {
+	return &httpOpsEvidenceSource{ops: ops}
+}
+
 func (s *httpOpsEvidenceSource) ReadPaymentEvidenceJSON(ctx context.Context, scope investigator.TrustedScope, paymentID string) ([]byte, error) {
 	if s.ops == nil {
 		return nil, errors.New("operations service unavailable")
@@ -35,6 +40,11 @@ func (s *httpOpsEvidenceSource) ReadPaymentEvidenceJSON(ctx context.Context, sco
 
 type httpOpsRecoveryReader struct {
 	ops *operations.Service
+}
+
+// NewRecoveryReader adapts operations.Service to investigator.RecoveryReader.
+func NewRecoveryReader(ops *operations.Service) investigator.RecoveryReader {
+	return &httpOpsRecoveryReader{ops: ops}
 }
 
 func (r *httpOpsRecoveryReader) ReadRecoveryAttempts(ctx context.Context, scope investigator.TrustedScope, paymentID string, limit int) ([]investigator.RecoveryAttempt, error) {
@@ -82,6 +92,11 @@ type httpOpsTraceReader struct {
 	traceStore *telemetry.TraceStore
 }
 
+// NewTraceReader adapts telemetry.TraceStore to investigator.TraceReader.
+func NewTraceReader(traceStore *telemetry.TraceStore) investigator.TraceReader {
+	return &httpOpsTraceReader{traceStore: traceStore}
+}
+
 func (r *httpOpsTraceReader) ReadTrace(ctx context.Context, scope investigator.TrustedScope, traceID string) (investigator.Trace, error) {
 	if r.traceStore == nil {
 		return investigator.Trace{}, errors.New("trace store not configured")
@@ -112,6 +127,11 @@ func (r *httpOpsTraceReader) ReadTrace(ctx context.Context, scope investigator.T
 
 type httpOpsAnalyticsReader struct {
 	repo analytics.Repository
+}
+
+// NewAnalyticsReader adapts analytics.Repository to investigator.AnalyticsReader.
+func NewAnalyticsReader(repo analytics.Repository) investigator.AnalyticsReader {
+	return &httpOpsAnalyticsReader{repo: repo}
 }
 
 func (r *httpOpsAnalyticsReader) ReadWindows(ctx context.Context, scope investigator.TrustedScope, entityType, entityID, from, to string, limit int) ([]investigator.AnalyticsWindow, error) {

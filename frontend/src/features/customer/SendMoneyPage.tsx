@@ -4,7 +4,6 @@ import { api, ApiError } from "../../api";
 import {
   Amount,
   Avatar,
-  Badge,
   Button,
   Icon,
   InlineError,
@@ -26,7 +25,6 @@ import {
   computePayloadHash,
   StorageUnavailableError,
   type DurableUnresolvedIntent,
-  type DurableUnresolvedStore,
 } from "../../unresolvedStore";
 import type { SendMoneyPageProps } from "./types";
 
@@ -54,46 +52,68 @@ export function SendMoneyPage({
   unresolvedIntent: initialUnresolvedIntent,
   storeStatus,
 }: SendMoneyPageProps) {
+  const [prevInitialIntent, setPrevInitialIntent] = useState<
+    DurableUnresolvedIntent | null | undefined
+  >(() => initialUnresolvedIntent);
   const [stage, setStage] = useState<
     "form" | "confirm" | "processing" | "result" | "uncertain" | "queued"
-  >("form");
-  const [recipientInput, setRecipientInput] = useState("");
-  const [recipient, setRecipient] = useState<Recipient | null>(null);
+  >(() => (initialUnresolvedIntent ? "uncertain" : "form"));
+  const [recipientInput, setRecipientInput] = useState(
+    () => initialUnresolvedIntent?.recipient.paymentIdentifier ?? "",
+  );
+  const [recipient, setRecipient] = useState<Recipient | null>(
+    () => initialUnresolvedIntent?.recipient ?? null,
+  );
   const [reviewedRecipient, setReviewedRecipient] = useState<Recipient | null>(null);
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState(() =>
+    initialUnresolvedIntent
+      ? initialUnresolvedIntent.amount || (initialUnresolvedIntent.amountPaise / 100).toFixed(2)
+      : "",
+  );
   const [reviewedAmountPaise, setReviewedAmountPaise] = useState<number | null>(null);
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(() => initialUnresolvedIntent?.note ?? "");
   const [reviewedNote, setReviewedNote] = useState<string>("");
   const [lookupBusy, setLookupBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [payment, setPayment] = useState<Payment | null>(null);
-  const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
-  const [clientRequestId, setClientRequestId] = useState<string | null>(null);
+  const [idempotencyKey, setIdempotencyKey] = useState<string | null>(
+    () => initialUnresolvedIntent?.idempotencyKey ?? null,
+  );
+  const [clientRequestId, setClientRequestId] = useState<string | null>(
+    () => initialUnresolvedIntent?.clientRequestId ?? null,
+  );
   const [unresolvedIntent, setUnresolvedIntent] = useState<DurableUnresolvedIntent | null>(
-    initialUnresolvedIntent ?? null
+    initialUnresolvedIntent ?? null,
   );
   const [statusChecking, setStatusChecking] = useState(false);
   const [statusCheckError, setStatusCheckError] = useState("");
   const submitLock = useRef(false);
   const lookupGeneration = useRef(0);
 
-  useEffect(() => {
-    if (submitLock.current) return;
-    if (initialUnresolvedIntent) {
+  if (initialUnresolvedIntent !== prevInitialIntent) {
+    setPrevInitialIntent(initialUnresolvedIntent);
+    if (initialUnresolvedIntent && !busy && stage !== "processing") {
       setUnresolvedIntent(initialUnresolvedIntent);
       setRecipient(initialUnresolvedIntent.recipient);
       setRecipientInput(initialUnresolvedIntent.recipient.paymentIdentifier);
       setAmount(
-        initialUnresolvedIntent.amount || (initialUnresolvedIntent.amountPaise / 100).toFixed(2)
+        initialUnresolvedIntent.amount || (initialUnresolvedIntent.amountPaise / 100).toFixed(2),
       );
       setNote(initialUnresolvedIntent.note);
       setIdempotencyKey(initialUnresolvedIntent.idempotencyKey);
       setClientRequestId(initialUnresolvedIntent.clientRequestId);
       setStage("uncertain");
-    } else if (unresolvedStore) {
-      void unresolvedStore.getActive().then((active) => {
-        if (active) {
+    }
+  }
+
+  useEffect(() => {
+    if (submitLock.current || initialUnresolvedIntent || !unresolvedStore) return;
+    let cancelled = false;
+    void unresolvedStore
+      .getActive()
+      .then((active) => {
+        if (!cancelled && active && !submitLock.current) {
           setUnresolvedIntent(active);
           setRecipient(active.recipient);
           setRecipientInput(active.recipient.paymentIdentifier);
@@ -103,8 +123,11 @@ export function SendMoneyPage({
           setClientRequestId(active.clientRequestId);
           setStage("uncertain");
         }
-      });
-    }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, [initialUnresolvedIntent, unresolvedStore]);
 
   const amountPaise = parsePaise(amount);
@@ -272,20 +295,22 @@ export function SendMoneyPage({
       setBusy(false);
       if (reserveErr instanceof ActiveReservationConflictError) {
         setError(
-          "Another payment is currently unresolved or processing for this account. Cross-tab concurrency locked."
+          "Another payment is currently unresolved or processing for this account. Cross-tab concurrency locked.",
         );
         setStage("uncertain");
         return;
       }
       if (reserveErr instanceof StorageUnavailableError) {
         setError(
-          "Payment dispatch blocked: Durable browser storage (IndexedDB) is unavailable or disabled. To prevent duplicate charges, payments cannot be submitted without durable persistence."
+          "Payment dispatch blocked: Durable browser storage (IndexedDB) is unavailable or disabled. To prevent duplicate charges, payments cannot be submitted without durable persistence.",
         );
         setStage("form");
         return;
       }
       setError(
-        reserveErr instanceof Error ? reserveErr.message : "Failed to safely persist payment reservation."
+        reserveErr instanceof Error
+          ? reserveErr.message
+          : "Failed to safely persist payment reservation.",
       );
       setStage("form");
       return;
@@ -295,7 +320,13 @@ export function SendMoneyPage({
     try {
       const response = await api.createPaymentWithStatus(payload, token, key, requestID);
       if (!response?.data) {
-        await unresolvedStore.updateProgress(requestID, "UNCERTAIN", undefined, response?.status ?? 200, "Empty response payload");
+        await unresolvedStore.updateProgress(
+          requestID,
+          "UNCERTAIN",
+          undefined,
+          response?.status ?? 200,
+          "Empty response payload",
+        );
         setUnresolvedIntent({
           ...baseIntent,
           state: "UNCERTAIN",
@@ -329,7 +360,12 @@ export function SendMoneyPage({
         setStage("form");
       } else {
         // NON_TERMINAL_PROCESSING or UNKNOWN_STATE: Keep active reservation locked!
-        await unresolvedStore.updateProgress(requestID, "PROCESSING", response.data.id, response.status);
+        await unresolvedStore.updateProgress(
+          requestID,
+          "PROCESSING",
+          response.data.id,
+          response.status,
+        );
         setUnresolvedIntent({
           ...baseIntent,
           state: "PROCESSING",
@@ -358,7 +394,7 @@ export function SendMoneyPage({
           "UNCERTAIN",
           undefined,
           caught.status,
-          caught.message
+          caught.message,
         );
         setUnresolvedIntent({
           ...baseIntent,
@@ -369,7 +405,9 @@ export function SendMoneyPage({
         setStage("uncertain");
       } else if (caught instanceof ApiError && caught.status === 409) {
         // Conflict on idempotency key with mismatched payload
-        setError("Payment conflict: Idempotency key already used with different payment parameters.");
+        setError(
+          "Payment conflict: Idempotency key already used with different payment parameters.",
+        );
         setStage("uncertain");
       } else if (caught instanceof ApiError && (caught.status === 401 || caught.status === 403)) {
         // Authentication or authorization failure: preserve unresolved intent and active reservation!
@@ -378,7 +416,7 @@ export function SendMoneyPage({
           "UNCERTAIN",
           undefined,
           caught.status,
-          caught.message
+          caught.message,
         );
         setUnresolvedIntent({
           ...baseIntent,
@@ -386,7 +424,11 @@ export function SendMoneyPage({
           lastHttpStatus: caught.status,
           lastError: caught.message,
         });
-        setError(caught.status === 401 ? "Session expired during payment dispatch. Please sign in again." : "Payment access forbidden.");
+        setError(
+          caught.status === 401
+            ? "Session expired during payment dispatch. Please sign in again."
+            : "Payment access forbidden.",
+        );
         setStage("uncertain");
       } else if (
         caught instanceof ApiError &&
@@ -410,7 +452,7 @@ export function SendMoneyPage({
           "UNCERTAIN",
           undefined,
           caught instanceof ApiError ? caught.status : 0,
-          paymentError(caught)
+          paymentError(caught),
         );
         setUnresolvedIntent({
           ...baseIntent,
@@ -457,14 +499,13 @@ export function SendMoneyPage({
         // Non-terminal state (e.g. PROCESSING, PENDING_RECONCILIATION, COMMITTED, etc.)
         await unresolvedStore.updateProgress(activeRequestId, "PROCESSING", existing.id, 200);
         setStatusCheckError(
-          `Payment is currently in intermediate state "${existing.state}". Settlement is ongoing; transaction remains safely locked.`
+          `Payment is currently in intermediate state "${existing.state}". Settlement is ongoing; transaction remains safely locked.`,
         );
       }
     } catch (caught) {
-      const now = new Date().toISOString();
       if (caught instanceof ApiError && caught.status === 404) {
         setStatusCheckError(
-          "Payment not yet found on the ledger. It may still be processing in flight. Your transaction identity is preserved and safe to retry."
+          "Payment not yet found on the ledger. It may still be processing in flight. Your transaction identity is preserved and safe to retry.",
         );
         await unresolvedStore.updateProgress(activeRequestId, "UNCERTAIN", undefined, 404);
       } else {
@@ -476,7 +517,7 @@ export function SendMoneyPage({
           "UNCERTAIN",
           undefined,
           caught instanceof ApiError ? caught.status : undefined,
-          errorMsg
+          errorMsg,
         );
       }
     } finally {
@@ -499,7 +540,11 @@ export function SendMoneyPage({
     setStage("form");
   }
 
-  if (stage === "confirm" && (reviewedRecipient ?? recipient) && (reviewedAmountPaise ?? amountPaise) !== null) {
+  if (
+    stage === "confirm" &&
+    (reviewedRecipient ?? recipient) &&
+    (reviewedAmountPaise ?? amountPaise) !== null
+  ) {
     const targetRecipient = reviewedRecipient ?? recipient!;
     const targetAmount = reviewedAmountPaise ?? amountPaise!;
     const targetNote = reviewedNote || note;
@@ -508,7 +553,6 @@ export function SendMoneyPage({
         recipient={targetRecipient}
         amount={targetAmount}
         note={targetNote}
-        account={account}
         idempotencyKey={idempotencyKey}
         onBack={editPayment}
         onConfirm={() => void submitPayment()}
@@ -517,7 +561,11 @@ export function SendMoneyPage({
     );
   }
 
-  if (stage === "processing" && (recipient || unresolvedIntent) && (amountPaise !== null || unresolvedIntent)) {
+  if (
+    stage === "processing" &&
+    (recipient || unresolvedIntent) &&
+    (amountPaise !== null || unresolvedIntent)
+  ) {
     const displayRecipient = unresolvedIntent?.recipient ?? recipient!;
     const displayAmount = unresolvedIntent?.amountPaise ?? amountPaise!;
     return <ProcessingPayment recipient={displayRecipient} amount={displayAmount} />;
@@ -525,11 +573,7 @@ export function SendMoneyPage({
 
   if (stage === "queued" && recipient && amountPaise !== null) {
     return (
-      <QueuedPayment
-        recipient={recipient}
-        amount={amountPaise}
-        onDone={() => onNavigate("home")}
-      />
+      <QueuedPayment recipient={recipient} amount={amountPaise} onDone={() => onNavigate("home")} />
     );
   }
 
@@ -575,7 +619,6 @@ export function SendMoneyPage({
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Main 4-step progressive flow card */}
         <section className="lg:col-span-8 flex flex-col gap-6">
           <form className="pay-form" onSubmit={continueToConfirm}>
             {unresolvedIntent && (
@@ -590,14 +633,17 @@ export function SendMoneyPage({
                 </div>
                 {unresolvedIntent.persistenceFailed && (
                   <div className="p-2 rounded bg-amber-500/10 border border-amber-500/20 text-amber-200">
-                    Storage fallback active: Local storage was restricted; transaction identity is preserved in memory.
+                    Storage fallback active: Local storage was restricted; transaction identity is
+                    preserved in memory.
                   </div>
                 )}
                 <p className="text-[var(--muted)]">
                   A transfer of <Amount paise={unresolvedIntent.amountPaise} /> to{" "}
                   <strong>{unresolvedIntent.recipient.name}</strong> (
                   {unresolvedIntent.recipient.paymentIdentifier}) was initiated with idempotency key{" "}
-                  <code className="font-mono text-xs">{unresolvedIntent.idempotencyKey.slice(0, 8)}…</code>{" "}
+                  <code className="font-mono text-xs">
+                    {unresolvedIntent.idempotencyKey.slice(0, 8)}…
+                  </code>{" "}
                   but the server returned an uncertain outcome. To guarantee zero duplicate debits,
                   form editing is frozen to preserve this transaction's cryptographic identity.
                 </p>
@@ -699,9 +745,7 @@ export function SendMoneyPage({
                 <label className="field field-large">
                   <span>Amount</span>
                   <div
-                    className={`amount-input ${
-                      isOverBalance ? "amount-input-error" : ""
-                    }`.trim()}
+                    className={`amount-input ${isOverBalance ? "amount-input-error" : ""}`.trim()}
                   >
                     <span>₹</span>
                     <input
@@ -720,16 +764,10 @@ export function SendMoneyPage({
                       aria-label="Amount in Indian rupees"
                     />
                   </div>
-                  <small
-                    className={`field-hint ${
-                      isOverBalance ? "field-hint-error" : ""
-                    }`}
-                  >
-                    {isOverBalance ? (
-                      `Amount exceeds your available balance of `
-                    ) : (
-                      `Available to send: `
-                    )}
+                  <small className={`field-hint ${isOverBalance ? "field-hint-error" : ""}`}>
+                    {isOverBalance
+                      ? `Amount exceeds your available balance of `
+                      : `Available to send: `}
                     <Amount paise={availableBalance} />
                   </small>
                 </label>
@@ -739,7 +777,8 @@ export function SendMoneyPage({
                   <div className="mt-2 flex items-center gap-2 text-xs font-mono text-[var(--muted)]">
                     <span className="w-1.5 h-1.5 rounded-full bg-[var(--reset-teal)]" />
                     <span>
-                      {amountPaise.toLocaleString()} paise (zero floating-point drift · integer safe)
+                      {amountPaise.toLocaleString()} paise (zero floating-point drift · integer
+                      safe)
                     </span>
                   </div>
                 )}
@@ -805,9 +844,16 @@ export function SendMoneyPage({
               </Button>
               <Button
                 type="submit"
-                disabled={Boolean(unresolvedIntent) || !recipient || amountPaise === null || isOverBalance || storeStatus === "loading"}
+                disabled={
+                  Boolean(unresolvedIntent) ||
+                  !recipient ||
+                  amountPaise === null ||
+                  isOverBalance ||
+                  storeStatus === "loading"
+                }
               >
-                {storeStatus === "loading" ? "Initializing storage…" : "Review payment"} <Icon name="arrow" />
+                {storeStatus === "loading" ? "Initializing storage…" : "Review payment"}{" "}
+                <Icon name="arrow" />
               </Button>
             </div>
           </form>
@@ -815,7 +861,9 @@ export function SendMoneyPage({
           {/* Saga Sequence Architectural asset */}
           <div className="p-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-raised)]/60 text-xs text-[var(--text-secondary)] space-y-2">
             <div className="flex items-center justify-between font-mono">
-              <span className="font-semibold text-[var(--text-primary)]">Payment settlement flow</span>
+              <span className="font-semibold text-[var(--text-primary)]">
+                Payment settlement flow
+              </span>
               <span>Two-phase commit</span>
             </div>
             <div className="w-full overflow-x-auto py-1">
@@ -827,41 +875,131 @@ export function SendMoneyPage({
                 role="img"
                 aria-label="Four-stage settlement flow: Intent Staged, Debit Bank A, Credit Bank B, Authoritative Finality"
               >
-                <rect fill="var(--bg-surface)" stroke="var(--border-hairline)" height="44" rx="8" width="130" x="8" y="18" />
-                <text className="font-mono text-[10px] font-semibold" fill="var(--text-primary)" textAnchor="middle" x="73" y="37">
+                <rect
+                  fill="var(--bg-surface)"
+                  stroke="var(--border-hairline)"
+                  height="44"
+                  rx="8"
+                  width="130"
+                  x="8"
+                  y="18"
+                />
+                <text
+                  className="font-mono text-[10px] font-semibold"
+                  fill="var(--text-primary)"
+                  textAnchor="middle"
+                  x="73"
+                  y="37"
+                >
                   1. Intent Staged
                 </text>
-                <text className="font-mono text-[8.5px]" fill="var(--text-secondary)" textAnchor="middle" x="73" y="51">
+                <text
+                  className="font-mono text-[8.5px]"
+                  fill="var(--text-secondary)"
+                  textAnchor="middle"
+                  x="73"
+                  y="51"
+                >
                   Client UUIDv4
                 </text>
-                <path d="M138 40H166" stroke="var(--border-active)" strokeDasharray="3 3" strokeWidth="1.5" />
+                <path
+                  d="M138 40H166"
+                  stroke="var(--border-active)"
+                  strokeDasharray="3 3"
+                  strokeWidth="1.5"
+                />
                 <polygon fill="var(--text-tertiary)" points="168,40 163,37 163,43" />
 
-                <rect fill="var(--bg-surface)" stroke="var(--border-hairline)" height="44" rx="8" width="130" x="170" y="18" />
-                <text className="font-mono text-[10px] font-semibold" fill="var(--text-primary)" textAnchor="middle" x="235" y="37">
+                <rect
+                  fill="var(--bg-surface)"
+                  stroke="var(--border-hairline)"
+                  height="44"
+                  rx="8"
+                  width="130"
+                  x="170"
+                  y="18"
+                />
+                <text
+                  className="font-mono text-[10px] font-semibold"
+                  fill="var(--text-primary)"
+                  textAnchor="middle"
+                  x="235"
+                  y="37"
+                >
                   2. Debit / Bank A
                 </text>
-                <text className="font-mono text-[8.5px]" fill="var(--text-secondary)" textAnchor="middle" x="235" y="51">
+                <text
+                  className="font-mono text-[8.5px]"
+                  fill="var(--text-secondary)"
+                  textAnchor="middle"
+                  x="235"
+                  y="51"
+                >
                   Isolated Hold
                 </text>
-                <path d="M300 40H328" stroke="var(--border-active)" strokeDasharray="3 3" strokeWidth="1.5" />
+                <path
+                  d="M300 40H328"
+                  stroke="var(--border-active)"
+                  strokeDasharray="3 3"
+                  strokeWidth="1.5"
+                />
                 <polygon fill="var(--text-tertiary)" points="330,40 325,37 325,43" />
 
-                <rect fill="var(--status-info-bg)" stroke="var(--accent-strong)" height="46" rx="8" width="135" x="332" y="17" />
-                <text className="font-mono text-[10px] font-bold" fill="var(--accent-strong)" textAnchor="middle" x="399" y="37">
+                <rect
+                  fill="var(--status-info-bg)"
+                  stroke="var(--accent-strong)"
+                  height="46"
+                  rx="8"
+                  width="135"
+                  x="332"
+                  y="17"
+                />
+                <text
+                  className="font-mono text-[10px] font-bold"
+                  fill="var(--accent-strong)"
+                  textAnchor="middle"
+                  x="399"
+                  y="37"
+                >
                   3. Credit / Bank B
                 </text>
-                <text className="font-mono text-[8.5px] font-semibold" fill="var(--accent-strong)" textAnchor="middle" x="399" y="51">
+                <text
+                  className="font-mono text-[8.5px] font-semibold"
+                  fill="var(--accent-strong)"
+                  textAnchor="middle"
+                  x="399"
+                  y="51"
+                >
                   2PC Prepare / Commit
                 </text>
                 <path d="M467 40H495" stroke="var(--border-active)" strokeWidth="1.5" />
                 <polygon fill="var(--text-tertiary)" points="497,40 492,37 492,43" />
 
-                <rect fill="var(--status-success-bg)" stroke="var(--status-success-border)" height="44" rx="8" width="132" x="499" y="18" />
-                <text className="font-mono text-[10px] font-semibold" fill="var(--status-success-fg)" textAnchor="middle" x="565" y="37">
+                <rect
+                  fill="var(--status-success-bg)"
+                  stroke="var(--status-success-border)"
+                  height="44"
+                  rx="8"
+                  width="132"
+                  x="499"
+                  y="18"
+                />
+                <text
+                  className="font-mono text-[10px] font-semibold"
+                  fill="var(--status-success-fg)"
+                  textAnchor="middle"
+                  x="565"
+                  y="37"
+                >
                   4. Authoritative Finality
                 </text>
-                <text className="font-mono text-[8.5px]" fill="var(--status-success-fg)" textAnchor="middle" x="565" y="51">
+                <text
+                  className="font-mono text-[8.5px]"
+                  fill="var(--status-success-fg)"
+                  textAnchor="middle"
+                  x="565"
+                  y="51"
+                >
                   Evidence Recorded
                 </text>
               </svg>
@@ -877,7 +1015,9 @@ export function SendMoneyPage({
               <span className="text-[var(--status-success-fg)] font-medium">Verified active</span>
             </div>
             <div>
-              <h4 className="font-semibold text-base text-[var(--text-primary)]">{account?.bankName ?? "Bank Station"}</h4>
+              <h4 className="font-semibold text-base text-[var(--text-primary)]">
+                {account?.bankName ?? "Bank Station"}
+              </h4>
               <p className="text-xs font-mono text-[var(--text-tertiary)]">
                 {account?.accountNumber ?? "TX-CORE-001"} · {account?.bankCode ?? "BANK-A"}
               </p>
@@ -907,7 +1047,9 @@ export function SendMoneyPage({
               <div className="flex items-start gap-2">
                 <Icon name="activity" size={16} />
                 <div>
-                  <strong className="block text-[var(--foreground)]">Automatic Outbox Recovery</strong>
+                  <strong className="block text-[var(--foreground)]">
+                    Automatic Outbox Recovery
+                  </strong>
                   <span className="text-[var(--muted)]">
                     Network dropouts are resolved by idempotent offline replay workers safely.
                   </span>
@@ -925,7 +1067,6 @@ function ConfirmPayment({
   recipient,
   amount,
   note,
-  account,
   idempotencyKey,
   onBack,
   onConfirm,
@@ -934,7 +1075,6 @@ function ConfirmPayment({
   recipient: Recipient;
   amount: number;
   note: string;
-  account?: { bankName?: string; bankCode?: string; accountNumber?: string };
   idempotencyKey: string | null;
   onBack: () => void;
   onConfirm: () => void;
@@ -1008,13 +1148,7 @@ function ConfirmPayment({
   );
 }
 
-function ProcessingPayment({
-  recipient,
-  amount,
-}: {
-  recipient: Recipient;
-  amount: number;
-}) {
+function ProcessingPayment({ recipient, amount }: { recipient: Recipient; amount: number }) {
   return (
     <div className="focused-state centered-state">
       <div className="mb-2 flex justify-center">
@@ -1028,7 +1162,8 @@ function ProcessingPayment({
       <p className="eyebrow">Payment network</p>
       <h1 className="font-display">Confirming your payment</h1>
       <p className="state-description">
-        We're routing your transfer through the payment rails. Please keep this window open for a moment.
+        We're routing your transfer through the payment rails. Please keep this window open for a
+        moment.
       </p>
       <div className="mini-payment">
         <Avatar name={recipient.name} />
@@ -1060,8 +1195,8 @@ function QueuedPayment({
       <p className="eyebrow">Stored locally</p>
       <h1>Payment queued for replay</h1>
       <p className="state-description">
-        We could not reach the TransactX network. Your payment intent has been safely saved on
-        your device and will be automatically submitted once connectivity is restored.
+        We could not reach the TransactX network. Your payment intent has been safely saved on your
+        device and will be automatically submitted once connectivity is restored.
       </p>
       <div className="mini-payment">
         <Avatar name={recipient.name} />
@@ -1111,7 +1246,8 @@ function UncertainPayment({
       </p>
       {intent?.persistenceFailed && (
         <div className="p-2 rounded bg-amber-500/10 border border-amber-500/20 text-amber-200 text-xs mb-3">
-          Storage fallback active: Local storage was restricted; transaction identity is preserved in memory.
+          Storage fallback active: Local storage was restricted; transaction identity is preserved
+          in memory.
         </div>
       )}
       {intent && (
@@ -1168,8 +1304,7 @@ function PaymentResult({
   const reduce = useReducedMotion();
   const { play } = useAudioEngine();
   const celebratedRef = useRef<string | null>(null);
-  const counterparty =
-    payment.direction === "RECEIVED" ? payment.senderName : payment.receiverName;
+  const counterparty = payment.direction === "RECEIVED" ? payment.senderName : payment.receiverName;
 
   useEffect(() => {
     if (payment.state === "COMPLETED" && celebratedRef.current !== payment.id) {
@@ -1188,15 +1323,15 @@ function PaymentResult({
     setRefreshing(true);
     try {
       onPayment(await api.payment(payment.id, token));
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : "Could not refresh payment status.");
     } finally {
       setRefreshing(false);
     }
   }
 
   const isPending =
-    payment.state !== "COMPLETED" &&
-    payment.state !== "FAILED" &&
-    payment.state !== "REVERSED";
+    payment.state !== "COMPLETED" && payment.state !== "FAILED" && payment.state !== "REVERSED";
 
   return (
     <motion.div
@@ -1209,10 +1344,7 @@ function PaymentResult({
         {copy.tone === "success" ? (
           <AnimatedCheckmark size={24} />
         ) : (
-          <Icon
-            name={copy.tone === "error" ? "close" : "activity"}
-            size={24}
-          />
+          <Icon name={copy.tone === "error" ? "close" : "activity"} size={24} />
         )}
       </div>
       <p className="eyebrow">Payment update</p>

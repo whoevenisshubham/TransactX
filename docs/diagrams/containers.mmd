@@ -1,29 +1,32 @@
 flowchart TB
-    subgraph Client["Frontend SPA (Vercel)"]
-        Public["features/public + auth + demo"]
-        Customer["features/customer (IndexedDB + SW)"]
-        Merchant["features/merchant (QR + Settlement)"]
-        Ops["features/operations + ops/"]
+    subgraph Client["Frontend SPA (Vercel — transactx-frontend)"]
+        Public["features/public + features/auth + features/demo<br/>Landing, Login, Google OIDC PKCE, Demo Chooser"]
+        Customer["features/customer + offlineQueue.ts + unresolvedStore.ts<br/>Send Money, IndexedDB Reservation & Account-Isolated Queue"]
+        Merchant["features/merchant + qr.ts<br/>Receive Station, ISO-18004 QR, Settlement Views"]
+        Ops["features/operations + ops/<br/>Worklist, Evidence, Traces, Analytics, Merkle, Chaos"]
     end
 
-    subgraph API["Go API & Participant Processes"]
-        HTTP["internal/http (JWT + RBAC + SSE)"]
-        Payments["internal/payments (Saga + Idempotency)"]
-        Ledger["internal/ledger + accounts"]
-        Health["internal/health + circuit + chaos"]
-        Recon["internal/reconciliation (Merkle + Integrity)"]
-        Investigator["internal/investigator + analytics"]
-        BankA["cmd/bank-a (bank_a schema)"]
-        BankB["cmd/bank-b (bank_b schema)"]
-        Worker["cmd/worker (recovery + outbox)"]
+    subgraph GoProcesses["Go Processes (backend/cmd/*)"]
+        Gateway["cmd/demo-host<br/>Reverse Proxy + Idle Sleep/Wake"]
+        API["cmd/api -> internal/http + internal/auth<br/>JWT, RBAC, SSE, Rate/CORS Admission"]
+        Payments["internal/payments + internal/ledger + internal/accounts<br/>Local Settlement, Routed Saga, Idempotency"]
+        Health["internal/health + internal/circuit + internal/chaos<br/>Sampling, Adaptive Routing, Breakers, Faults"]
+        Recon["internal/reconciliation<br/>Canonical Sync, Merkle Commitments, Integrity"]
+        OpsCore["internal/operations + internal/outbox + internal/projections<br/>Worklist Projection & Read Evidence"]
+        Investigator["internal/investigator + internal/analytics + internal/telemetry<br/>Runbook Corpus, Evidence Reports, Windows, OTel"]
+        BankA["cmd/bank-a -> internal/bankservice<br/>Independent Participant Ledger (bank_a)"]
+        BankB["cmd/bank-b -> internal/bankservice<br/>Independent Participant Ledger (bank_b)"]
+        Worker["cmd/worker -> internal/recovery + app.Worker<br/>Stale Discovery, Leases, Projections, Aggregator"]
     end
 
-    DB[(Neon PostgreSQL 18)]
+    DB[("Neon PostgreSQL 18<br/>33 canonical migrations (000001..000033)")]
 
-    Public & Customer & Merchant & Ops --> HTTP
-    HTTP --> Payments & Health & Recon & Investigator
-    Payments --> Ledger
-    Payments -->|HTTP BankAdapter| BankA & BankB
-    Worker --> Payments & Recon
-    Ledger & Health & Recon & Investigator --> DB
-    BankA & BankB --> DB
+    Public & Customer & Merchant & Ops -->|"HTTPS REST + SSE"| Gateway --> API
+    API --> Payments & Health & Recon & OpsCore & Investigator
+    Payments -->|"HTTP BankAdapter (deterministic op_id)"| BankA & BankB
+    Worker -->|"Resume / DiscoverStale"| Payments
+    Worker -->|"ProcessBatch / ProjectEvent"| OpsCore
+    Worker -->|"Run Investigator Jobs / Windows"| Investigator
+    Payments & Health & Recon & OpsCore & Investigator --> DB
+    BankA -->|"bank_a schema"| DB
+    BankB -->|"bank_b schema"| DB

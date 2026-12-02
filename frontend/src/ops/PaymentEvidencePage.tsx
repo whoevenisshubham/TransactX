@@ -36,15 +36,18 @@ export function PaymentEvidencePage({
 }) {
   const load = useCallback(
     (signal: AbortSignal) => liveOpsClient.evidence(paymentId, token, signal),
-    [paymentId, token]
+    [paymentId, token],
   );
   const detail = useResource(paymentId, load);
   const loadAttempts = useCallback(
     (signal: AbortSignal) => liveOpsClient.recoveryAttempts(paymentId, token, undefined, signal),
-    [paymentId, token]
+    [paymentId, token],
   );
   const attempts = useResource(paymentId, loadAttempts);
+  const { refresh: refreshDetail } = detail;
+  const { refresh: refreshAttempts } = attempts;
 
+  const [prevPaymentId, setPrevPaymentId] = useState(paymentId);
   const [reason, setReason] = useState("");
   const [recheckStatus, setRecheckStatus] = useState<string | null>(null);
   const [recheckError, setRecheckError] = useState<string | null>(null);
@@ -52,35 +55,38 @@ export function PaymentEvidencePage({
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportedAt, setExportedAt] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState("");
-  const [mobileSection, setMobileSection] = useState<"journey" | "evidence" | "investigate">("journey");
+  const [mobileSection, setMobileSection] = useState<"journey" | "evidence" | "investigate">(
+    "journey",
+  );
   const recheckAttempt = useRef<{ paymentId: string; reason: string; key: string } | null>(null);
 
-  useEffect(() => {
-    if (!liveRevision || document.hidden) return;
-    const timer = window.setTimeout(() => {
-      detail.refresh();
-      attempts.refresh();
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [liveRevision, detail.refresh, attempts.refresh]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (!document.hidden) {
-        detail.refresh();
-        attempts.refresh();
-      }
-    }, 15000);
-    return () => window.clearInterval(timer);
-  }, [detail.refresh, attempts.refresh]);
-
-  useEffect(() => {
+  if (paymentId !== prevPaymentId) {
+    setPrevPaymentId(paymentId);
     setReason("");
     setRecheckStatus(null);
     setRecheckError(null);
     setExportError(null);
     setExportedAt(null);
-  }, [paymentId]);
+  }
+
+  useEffect(() => {
+    if (!liveRevision || document.hidden) return;
+    const timer = window.setTimeout(() => {
+      refreshDetail();
+      refreshAttempts();
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [liveRevision, refreshDetail, refreshAttempts]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!document.hidden) {
+        refreshDetail();
+        refreshAttempts();
+      }
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [refreshDetail, refreshAttempts]);
 
   const evidence = detail.key === paymentId ? detail.data : null;
   const attemptPage = attempts.key === paymentId ? attempts.data : null;
@@ -118,20 +124,18 @@ export function PaymentEvidencePage({
         paymentId,
         normalizedReason,
         recheckAttempt.current.key,
-        token
+        token,
       );
       recheckAttempt.current = null;
       setRecheckStatus(
         result.status === "scheduled"
           ? `Recheck scheduled at ${time(result.scheduledAt)}. Payment outcome is unchanged until new evidence arrives.`
-          : "This payment is already terminal; no recheck was scheduled."
+          : "This payment is already terminal; no recheck was scheduled.",
       );
       detail.refresh();
       attempts.refresh();
     } catch (error) {
-      setRecheckError(
-        error instanceof Error ? error.message : "Could not schedule the recheck."
-      );
+      setRecheckError(error instanceof Error ? error.message : "Could not schedule the recheck.");
     } finally {
       setRechecking(false);
     }
@@ -199,7 +203,7 @@ export function PaymentEvidencePage({
               onNavigate(
                 typeof from === "string" && from.startsWith("/console/worklist")
                   ? from
-                  : "/console/worklist"
+                  : "/console/worklist",
               );
             }}
           >
@@ -212,7 +216,8 @@ export function PaymentEvidencePage({
       {detail.error && <InlineError message={detail.error} />}
       {detail.stale && evidence && (
         <p role="status" className="ops-banner ops-banner-warning">
-          Showing the last collected evidence while refreshing. Collected {time(evidence.collectedAt)}.
+          Showing the last collected evidence while refreshing. Collected{" "}
+          {time(evidence.collectedAt)}.
         </p>
       )}
       {!evidence && !detail.loading && !detail.error && (
@@ -238,7 +243,7 @@ export function PaymentEvidencePage({
                       play("tick");
                       toast.success("Payment reference copied");
                     },
-                    () => setCopyStatus("Copy unavailable. Select the reference to copy it.")
+                    () => setCopyStatus("Copy unavailable. Select the reference to copy it."),
                   );
                 }}
               >
@@ -347,7 +352,11 @@ export function PaymentEvidencePage({
                         Original route
                       </h2>
                       <span className="text-[10px] font-mono uppercase text-[var(--text-secondary)]">
-                        {isSettled ? "Two-bank committed" : isAmbiguous ? "Switch awaiting confirmation" : "Halted route"}
+                        {isSettled
+                          ? "Two-bank committed"
+                          : isAmbiguous
+                            ? "Switch awaiting confirmation"
+                            : "Halted route"}
                       </span>
                     </div>
                     <div className="journey-bank-stations !flex !items-center !justify-between !gap-2 sm:!gap-3">
@@ -364,7 +373,10 @@ export function PaymentEvidencePage({
                       </div>
 
                       {/* Animated Bank A -> Switch -> Bank B Packet Rail */}
-                      <div className="flex-1 min-w-[68px] px-1 flex flex-col items-center gap-1" aria-hidden="true">
+                      <div
+                        className="flex-1 min-w-[68px] px-1 flex flex-col items-center gap-1"
+                        aria-hidden="true"
+                      >
                         <svg viewBox="0 0 180 28" className="w-full h-7 overflow-visible">
                           <line
                             x1="8"
@@ -384,8 +396,8 @@ export function PaymentEvidencePage({
                               isSettled
                                 ? "var(--status-success-fg)"
                                 : isAmbiguous
-                                ? "var(--status-warning-fg)"
-                                : "var(--status-danger-fg)"
+                                  ? "var(--status-warning-fg)"
+                                  : "var(--status-danger-fg)"
                             }
                             strokeWidth="2"
                           />
@@ -440,7 +452,9 @@ export function PaymentEvidencePage({
                       <summary className="cursor-pointer font-medium">Route provenance</summary>
                       <p className="mt-1 mb-0.5">
                         Execution target:{" "}
-                        <span className="ops-mono">{optional(evidence.route.executionTargetId)}</span>
+                        <span className="ops-mono">
+                          {optional(evidence.route.executionTargetId)}
+                        </span>
                       </p>
                       <small>
                         Selected {time(evidence.route.selectedAt)} · Source:{" "}
@@ -489,7 +503,9 @@ export function PaymentEvidencePage({
                           </span>
                         </div>
                         <p className="text-xs text-[var(--text-tertiary)] m-0 ops-mono">
-                          {source.observedAt ? `Observed ${time(source.observedAt)}` : "Not observed"}
+                          {source.observedAt
+                            ? `Observed ${time(source.observedAt)}`
+                            : "Not observed"}
                         </p>
                         {source.errorCode && (
                           <p className="observation-error m-0">{source.errorCode}</p>

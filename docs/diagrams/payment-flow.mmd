@@ -1,13 +1,18 @@
 stateDiagram-v2
-    [*] --> CREATED
-    CREATED --> VALIDATING
-    VALIDATING --> ROUTING
-    ROUTING --> PROCESSING
-    PROCESSING --> COMMITTED: Bank + Central settled
-    COMMITTED --> COMPLETED
-    PROCESSING --> PENDING_RECONCILIATION: Timeout / unknown outcome
-    PROCESSING --> BANK_SETTLED_CENTRAL_PENDING: Bank settled, central DB failed
-    BANK_SETTLED_CENTRAL_PENDING --> COMPLETED: Central repair succeeded
-    PENDING_RECONCILIATION --> COMPLETED: Bank confirmed settled
-    PENDING_RECONCILIATION --> REVERSED: Definite failure + compensation
-    PENDING_RECONCILIATION --> FAILED: Definite failure before hold
+    [*] --> CREATED: POST /api/payments (Idempotency-Key + BIGINT amountPaise)
+    CREATED --> VALIDATING: Verify JWT, sender/recipient & active account
+    VALIDATING --> FAILED: Invalid amount, balance, or account inactive
+    VALIDATING --> ROUTING: Select execution target (health & circuit snapshot)
+    ROUTING --> PROCESSING: Persist route_decisions + issue deterministic op_ids
+    PROCESSING --> COMMITTED: Same-bank LOCAL_SETTLEMENT or Bank A+B finalized
+    COMMITTED --> COMPLETED: Central double-entry ledger & balances committed
+    PROCESSING --> BANK_SETTLED_CENTRAL_PENDING: Bank finalized, central DB commit interrupted
+    BANK_SETTLED_CENTRAL_PENDING --> COMPLETED: Worker/Resume repairs central ledger only
+    PROCESSING --> PENDING_RECONCILIATION: Bank timeout, transport drop, or unknown response
+    PENDING_RECONCILIATION --> COMPLETED: Recovery GetOperationStatus confirms bank settled
+    PENDING_RECONCILIATION --> FAILED: Definite bank failure + hold released
+    PENDING_RECONCILIATION --> REVERSED: Admin or post-credit reversal
+    PENDING_RECONCILIATION --> PENDING_RECONCILIATION: Compensation incomplete (retained for retry)
+    COMPLETED --> [*]
+    REVERSED --> [*]
+    FAILED --> [*]

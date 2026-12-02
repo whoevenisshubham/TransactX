@@ -1,7 +1,15 @@
 import { useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
-import { Amount, BrandMark, Button, EmptyState, Icon, PageHeader, PaymentRow } from "../../components";
-import { SpotlightCard, DotSentinel, StaggerGroup, StaggerItem, useAudioEngine } from "../../components/effects";
+import {
+  Amount,
+  BrandMark,
+  Button,
+  EmptyState,
+  Icon,
+  PageHeader,
+  PaymentRow,
+} from "../../components";
+import { SpotlightCard, DotSentinel, useAudioEngine } from "../../components/effects";
 import { CopyValue } from "../../shared/CopyValue";
 import { firstName } from "../../shared/presentation";
 import type { CustomerDashboardProps } from "./types";
@@ -21,12 +29,11 @@ export function CustomerDashboard({
 
   const activeStatus = account?.status === "ACTIVE";
   const confirming = payments.filter(
-    (payment) => !["COMPLETED", "FAILED", "REVERSED"].includes(payment.state)
+    (payment) => !["COMPLETED", "FAILED", "REVERSED"].includes(payment.state),
   ).length;
 
   const visible = payments.filter((payment) => {
-    const matchesFilter =
-      activityFilter === "ALL" || payment.direction === activityFilter;
+    const matchesFilter = activityFilter === "ALL" || payment.direction === activityFilter;
     const query = activityQuery.toLowerCase().trim();
     const matchesQuery =
       !query ||
@@ -58,7 +65,7 @@ export function CustomerDashboard({
               </span>
               <span className="account-status inline-flex items-center gap-2">
                 <DotSentinel state={activeStatus ? "success" : "warning"} />
-                <span>{activeStatus ? "Active account" : account?.status ?? "Unavailable"}</span>
+                <span>{activeStatus ? "Active account" : (account?.status ?? "Unavailable")}</span>
               </span>
             </div>
 
@@ -111,7 +118,12 @@ export function CustomerDashboard({
 
             <div className="personal-account-action">
               <span>Simulated INR · No real money</span>
-              <Button onClick={() => { play("tab"); onNavigate("pay"); }}>
+              <Button
+                onClick={() => {
+                  play("tab");
+                  onNavigate("pay");
+                }}
+              >
                 Send money <Icon name="arrow" />
               </Button>
             </div>
@@ -162,8 +174,8 @@ export function CustomerDashboard({
         <aside className="zero-balance-note">
           <strong>Your available balance is ₹0.</strong>
           <p>
-            To try payments, explore a funded shared demo. Private accounts and shared demos
-            stay separate.
+            To try payments, explore a funded shared demo. Private accounts and shared demos stay
+            separate.
           </p>
           <button type="button" onClick={onExploreDemo} className="text-link">
             Log out and explore shared demos <Icon name="arrow" />
@@ -178,11 +190,7 @@ export function CustomerDashboard({
             <p className="eyebrow">THE LATEST MOVEMENTS</p>
             <h2>Recent transactions</h2>
           </div>
-          <button
-            type="button"
-            className="text-link"
-            onClick={() => onNavigate("transactions")}
-          >
+          <button type="button" className="text-link" onClick={() => onNavigate("transactions")}>
             Open activity <Icon name="arrow" />
           </button>
         </div>
@@ -251,8 +259,8 @@ export function CustomerDashboard({
       <div className="personal-footnote">
         <Icon name="check" />
         <p>
-          <strong>Review first. Send once.</strong> Missing confirmation? Check the original
-          payment before starting another.
+          <strong>Review first. Send once.</strong> Missing confirmation? Check the original payment
+          before starting another.
         </p>
       </div>
     </>

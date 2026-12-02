@@ -667,7 +667,7 @@ func TestStableCheckCodes(t *testing.T) {
 	expectedCodes := map[string]reconciliation.IntegritySeverity{
 		"DEBIT_CREDIT_CONSERVATION":             reconciliation.SeverityCritical,
 		"NON_NEGATIVE_BALANCES":                 reconciliation.SeverityCritical,
-		"TRANSACTION_UNIQUENESS":               reconciliation.SeverityCritical,
+		"TRANSACTION_UNIQUENESS":                reconciliation.SeverityCritical,
 		"IDEMPOTENCY_MAPPING":                   reconciliation.SeverityHigh,
 		"PAYMENT_STATE_VALIDITY":                reconciliation.SeverityHigh,
 		"COMPLETED_PAYMENT_LEDGER_COMPLETENESS": reconciliation.SeverityCritical,
@@ -1199,11 +1199,11 @@ func TestMemoryIntegrityRunStoreViolationsRoundTrip(t *testing.T) {
 		},
 		Checks: []reconciliation.IntegrityCheckResult{
 			{
-				RunID:       runID,
-				Code:        reconciliation.CheckDebitCreditConservation,
-				Severity:    reconciliation.SeverityCritical,
-				Status:      reconciliation.CheckStatusFail,
-				Message:     "Conservation check failed",
+				RunID:    runID,
+				Code:     reconciliation.CheckDebitCreditConservation,
+				Severity: reconciliation.SeverityCritical,
+				Status:   reconciliation.CheckStatusFail,
+				Message:  "Conservation check failed",
 				Violations: []reconciliation.CheckViolation{
 					{
 						EntityID:    "acc-001",
@@ -1284,11 +1284,11 @@ func TestPostgresIntegrityRunStoreViolationsRoundTrip(t *testing.T) {
 		},
 		Checks: []reconciliation.IntegrityCheckResult{
 			{
-				RunID:       runID,
-				Code:        reconciliation.CheckDebitCreditConservation,
-				Severity:    reconciliation.SeverityCritical,
-				Status:      reconciliation.CheckStatusFail,
-				Message:     "Conservation check failed",
+				RunID:    runID,
+				Code:     reconciliation.CheckDebitCreditConservation,
+				Severity: reconciliation.SeverityCritical,
+				Status:   reconciliation.CheckStatusFail,
+				Message:  "Conservation check failed",
 				Violations: []reconciliation.CheckViolation{
 					{
 						EntityID:    "acc-test-roundtrip",

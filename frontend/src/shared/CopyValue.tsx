@@ -6,7 +6,20 @@ export function CopyValue({ value, label }: { value: string; label: string }) {
     try {
       await navigator.clipboard.writeText(value);
       setStatus("Copied");
-    } catch { setStatus("Copy unavailable. Select the value to copy."); }
+    } catch {
+      setStatus("Copy unavailable. Select the value to copy.");
+    }
   }
-  return <span className="copy-value"><button type="button" className="button button-secondary button-sm" onClick={() => void copy()}>{label}</button><span role="status">{status}</span></span>;
+  return (
+    <span className="copy-value">
+      <button
+        type="button"
+        className="button button-secondary button-sm"
+        onClick={() => void copy()}
+      >
+        {label}
+      </button>
+      <span role="status">{status}</span>
+    </span>
+  );
 }

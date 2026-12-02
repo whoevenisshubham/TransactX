@@ -106,7 +106,10 @@ export function PublicHeader() {
               onClick={() => play("tab")}
             >
               <span>Explore demo</span>
-              <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+              <ArrowRight
+                className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
             </a>
           </div>
         </nav>
@@ -131,7 +134,11 @@ export function PublicHeader() {
             aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
             className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-raised)] text-[var(--text-primary)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)]"
           >
-            {mobileMenuOpen ? <X className="w-4 h-4" aria-hidden="true" /> : <Menu className="w-4 h-4" aria-hidden="true" />}
+            {mobileMenuOpen ? (
+              <X className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <Menu className="w-4 h-4" aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>

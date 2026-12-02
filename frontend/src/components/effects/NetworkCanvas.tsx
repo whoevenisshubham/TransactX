@@ -14,8 +14,22 @@ interface CanvasNode {
 
 const NODES: CanvasNode[] = [
   { id: "bank-a", label: "Bank A", role: "Originator Hold", nx: 0.16, ny: 0.44, color: "#3b82f6" },
-  { id: "switch", label: "TransactX Switch", role: "Saga Coordinator", nx: 0.5, ny: 0.34, color: "#10b981" },
-  { id: "outbox", label: "PG Outbox · Merkle", role: "SHA-256 Digest", nx: 0.5, ny: 0.74, color: "#8b5cf6" },
+  {
+    id: "switch",
+    label: "TransactX Switch",
+    role: "Saga Coordinator",
+    nx: 0.5,
+    ny: 0.34,
+    color: "#10b981",
+  },
+  {
+    id: "outbox",
+    label: "PG Outbox · Merkle",
+    role: "SHA-256 Digest",
+    nx: 0.5,
+    ny: 0.74,
+    color: "#8b5cf6",
+  },
   { id: "bank-b", label: "Bank B", role: "Credit Target", nx: 0.84, ny: 0.44, color: "#93b4ff" },
 ];
 
@@ -43,8 +57,14 @@ export function NetworkCanvas({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [selectedId, setSelectedId] = useState<string>("switch");
   const hoveredRef = useRef<number | null>(null);
-  const pointerRef = useRef<{ x: number; y: number; active: boolean }>({ x: 0, y: 0, active: false });
-  const ripplesRef = useRef<{ x: number; y: number; r: number; alpha: number; color: string }[]>([]);
+  const pointerRef = useRef<{ x: number; y: number; active: boolean }>({
+    x: 0,
+    y: 0,
+    active: false,
+  });
+  const ripplesRef = useRef<{ x: number; y: number; r: number; alpha: number; color: string }[]>(
+    [],
+  );
   const trailRef = useRef<{ x: number; y: number; alpha: number }[]>([]);
   const { play } = useAudioEngine();
 
@@ -82,7 +102,7 @@ export function NetworkCanvas({
             (entries) => {
               visible = entries.some((entry) => entry.isIntersecting);
             },
-            { threshold: 0.05 }
+            { threshold: 0.05 },
           )
         : null;
     observer?.observe(canvas);
@@ -208,8 +228,8 @@ export function NetworkCanvas({
                 ? "rgba(147, 180, 255, 0.65)"
                 : "rgba(37, 99, 235, 0.55)"
               : isDark
-              ? "rgba(148, 163, 184, 0.25)"
-              : "rgba(15, 23, 42, 0.18)";
+                ? "rgba(148, 163, 184, 0.25)"
+                : "rgba(15, 23, 42, 0.18)";
           }
           ctx.stroke();
           ctx.restore();
@@ -236,12 +256,12 @@ export function NetworkCanvas({
           const pColor = isFaultEdge
             ? "#ef4444"
             : mode === "recovering"
-            ? "#f59e0b"
-            : mode === "overdrive"
-            ? "#10b981"
-            : pkt.edgeIdx === 2 || pkt.edgeIdx === 3
-            ? "#8b5cf6"
-            : "#38bdf8";
+              ? "#f59e0b"
+              : mode === "overdrive"
+                ? "#10b981"
+                : pkt.edgeIdx === 2 || pkt.edgeIdx === 3
+                  ? "#8b5cf6"
+                  : "#38bdf8";
 
           ctx.fillStyle = pColor;
           ctx.beginPath();
@@ -281,8 +301,8 @@ export function NetworkCanvas({
             mode === "wire-drop" && node.id === "bank-b"
               ? "#ef4444"
               : mode === "recovering" && node.id === "bank-b"
-              ? "#f59e0b"
-              : node.color;
+                ? "#f59e0b"
+                : node.color;
 
           // Outer semantic status ring
           ctx.beginPath();
@@ -310,7 +330,7 @@ export function NetworkCanvas({
           ctx.fillText(
             mode === "wire-drop" && node.id === "bank-b" ? "Reply Timeout" : node.role,
             node.x,
-            node.y + 49
+            node.y + 49,
           );
         });
       }

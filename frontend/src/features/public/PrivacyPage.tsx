@@ -33,7 +33,9 @@ export function PrivacyPage() {
               </h2>
             </div>
             <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-              Demo identities and their payment activity are shared with other visitors. Payment notes and investigation questions may appear in the operator workspace. Use synthetic information only; never enter bank details, personal information or secrets.
+              Demo identities and their payment activity are shared with other visitors. Payment
+              notes and investigation questions may appear in the operator workspace. Use synthetic
+              information only; never enter bank details, personal information or secrets.
             </p>
           </section>
 
@@ -48,7 +50,10 @@ export function PrivacyPage() {
               </h2>
             </div>
             <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-              The application keeps its sign-in token and a minimal profile in session storage. Offline payment intents are kept in IndexedDB and separated by account. Logging out removes the session but retains saved intents for their original account. Your appearance preference is stored locally and survives logout.
+              The application keeps its sign-in token and a minimal profile in session storage.
+              Offline payment intents are kept in IndexedDB and separated by account. Logging out
+              removes the session but retains saved intents for their original account. Your
+              appearance preference is stored locally and survives logout.
             </p>
           </section>
 
@@ -63,7 +68,9 @@ export function PrivacyPage() {
               </h2>
             </div>
             <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-              Payment records, bank observations and saved investigations are stored by the demo backend. Reliability evidence is retained rather than rewritten to change an outcome. Illustrative examples are labelled and are separate from live observations.
+              Payment records, bank observations and saved investigations are stored by the demo
+              backend. Reliability evidence is retained rather than rewritten to change an outcome.
+              Illustrative examples are labelled and are separate from live observations.
             </p>
           </section>
 
@@ -78,10 +85,15 @@ export function PrivacyPage() {
               </h2>
             </div>
             <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-              The frontend is hosted on Vercel, the demo services on Render and the database on Neon. These services process network requests under their own terms. Fonts are served with the application. No advertising or analytics tracker is embedded in this application.
+              The frontend is hosted on Vercel, the demo services on Render and the database on
+              Neon. These services process network requests under their own terms. Fonts are served
+              with the application. No advertising or analytics tracker is embedded in this
+              application.
             </p>
             <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-              Google sign-in and model-assisted investigations, when enabled, require separate provider configuration. An evidence-only report does not imply a model call. Never include personal information in a report question.
+              Google sign-in and model-assisted investigations, when enabled, require separate
+              provider configuration. An evidence-only report does not imply a model call. Never
+              include personal information in a report question.
             </p>
           </section>
 
@@ -96,7 +108,11 @@ export function PrivacyPage() {
               </h2>
             </div>
             <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-              When enabled, Google handles consent and authentication. TransactX stores the verified issuer and subject with a generated public alias, and creates a zero-balance customer account. It does not store your Google name, email, access token or refresh token. Short-lived sign-in state and one-time codes expire; they are not payment evidence. Google identities are never linked to an existing account by email.
+              When enabled, Google handles consent and authentication. TransactX stores the verified
+              issuer and subject with a generated public alias, and creates a zero-balance customer
+              account. It does not store your Google name, email, access token or refresh token.
+              Short-lived sign-in state and one-time codes expire; they are not payment evidence.
+              Google identities are never linked to an existing account by email.
             </p>
           </section>
 

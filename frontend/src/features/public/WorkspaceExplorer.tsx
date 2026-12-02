@@ -64,21 +64,31 @@ function RolePreview({ role }: { role: string }) {
           <div className="flex items-center justify-between rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs">
             <div>
               <div className="font-semibold text-[var(--text-primary)]">Demo Store</div>
-              <div className="text-[11px] font-mono text-[var(--text-tertiary)]">Sent · Bank A → Bank B</div>
+              <div className="text-[11px] font-mono text-[var(--text-tertiary)]">
+                Sent · Bank A → Bank B
+              </div>
             </div>
             <div className="text-right">
-              <div className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">-₹125.00</div>
+              <div className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">
+                -₹125.00
+              </div>
               <div className="text-[10px] font-mono text-[var(--status-success-fg)]">Completed</div>
             </div>
           </div>
           <div className="flex items-center justify-between rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs">
             <div>
               <div className="font-semibold text-[var(--text-primary)]">Bob Counterparty</div>
-              <div className="text-[11px] font-mono text-[var(--text-tertiary)]">Received · Bank B → Bank A</div>
+              <div className="text-[11px] font-mono text-[var(--text-tertiary)]">
+                Received · Bank B → Bank A
+              </div>
             </div>
             <div className="text-right">
-              <div className="font-mono font-semibold text-[var(--status-success-fg)] tabular-nums">+₹250.00</div>
-              <div className="text-[10px] font-mono text-[var(--status-warning-fg)]">Confirming</div>
+              <div className="font-mono font-semibold text-[var(--status-success-fg)] tabular-nums">
+                +₹250.00
+              </div>
+              <div className="text-[10px] font-mono text-[var(--status-warning-fg)]">
+                Confirming
+              </div>
             </div>
           </div>
         </div>
@@ -132,7 +142,10 @@ function RolePreview({ role }: { role: string }) {
     <div className="space-y-4">
       <div className="flex items-center justify-between rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs">
         <div className="flex items-center gap-2 font-mono font-semibold text-[var(--text-primary)]">
-          <ShieldCheck className="w-4 h-4 text-[var(--blueprint-violet,#7c3aed)]" aria-hidden="true" />
+          <ShieldCheck
+            className="w-4 h-4 text-[var(--blueprint-violet,#7c3aed)]"
+            aria-hidden="true"
+          />
           <span>OPS_VIEWER · Read-only</span>
         </div>
         <span className="rounded-full border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-2 py-0.5 text-[10px] font-mono font-semibold text-[var(--status-warning-fg)]">
@@ -147,12 +160,18 @@ function RolePreview({ role }: { role: string }) {
         </div>
         <div className="grid grid-cols-2 gap-2.5 pt-1">
           <div className="rounded-lg bg-[var(--bg-surface-raised)] p-2.5">
-            <div className="text-[10px] font-mono uppercase text-[var(--text-tertiary)]">Bank A</div>
+            <div className="text-[10px] font-mono uppercase text-[var(--text-tertiary)]">
+              Bank A
+            </div>
             <div className="mt-0.5 font-semibold text-[var(--text-primary)]">Hold reported</div>
           </div>
           <div className="rounded-lg bg-[var(--bg-surface-raised)] p-2.5">
-            <div className="text-[10px] font-mono uppercase text-[var(--text-tertiary)]">Bank B</div>
-            <div className="mt-0.5 font-semibold text-[var(--status-warning-fg)]">Reply unavailable</div>
+            <div className="text-[10px] font-mono uppercase text-[var(--text-tertiary)]">
+              Bank B
+            </div>
+            <div className="mt-0.5 font-semibold text-[var(--status-warning-fg)]">
+              Reply unavailable
+            </div>
           </div>
         </div>
         <div className="border-t border-[var(--border-hairline)] pt-2 text-[11px] text-[var(--text-secondary)]">
@@ -175,7 +194,10 @@ export function WorkspaceExplorer() {
   };
 
   return (
-    <section id="workspaces" className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)]/50">
+    <section
+      id="workspaces"
+      className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)]/50"
+    >
       <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20 space-y-10">
         <div className="max-w-2xl space-y-2">
           <p className="text-xs font-mono font-semibold text-[var(--action-accent-bg)] m-0">
@@ -213,8 +235,8 @@ export function WorkspaceExplorer() {
                           event.key === "Home"
                             ? 0
                             : event.key === "End"
-                            ? 2
-                            : (selected + (event.key === "ArrowRight" ? 1 : 2)) % 3;
+                              ? 2
+                              : (selected + (event.key === "ArrowRight" ? 1 : 2)) % 3;
                         selectRole(next);
                         document.getElementById(`role-tab-${roles[next].id}`)?.focus();
                       }
@@ -251,7 +273,10 @@ export function WorkspaceExplorer() {
                 onClick={() => play("tick")}
               >
                 <span>{role.action}</span>
-                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                <ArrowRight
+                  className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
               </a>
             </div>
           </div>

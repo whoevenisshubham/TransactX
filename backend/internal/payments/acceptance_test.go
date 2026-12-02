@@ -1,4 +1,4 @@
-﻿package payments
+package payments
 
 // acceptance_test.go — M1 Acceptance Hardening: K1-K15 regression suite.
 //

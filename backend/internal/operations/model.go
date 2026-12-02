@@ -88,21 +88,21 @@ type AttemptsCursorPayload struct {
 
 // EvidenceBundle represents a complete snapshot of evidence for a payment.
 type EvidenceBundle struct {
-	SchemaVersion        string                   `json:"schemaVersion"`
-	PaymentID            uuid.UUID                `json:"paymentId"`
-	SnapshotID           string                   `json:"snapshotId"`
-	CollectedAt          time.Time                `json:"collectedAt"`
-	Payment              PaymentSnapshot          `json:"payment"`
-	Route                RouteSnapshot            `json:"route"`
-	Operations           []OperationSnapshot      `json:"operations"`
-	Transitions          []TransitionSnapshot     `json:"transitions"`
-	TransitionsTruncated bool                     `json:"transitionsTruncated"`
-	Recovery             RecoverySnapshot         `json:"recovery"`
-	Reconciliation       ReconciliationSnapshot   `json:"reconciliation"`
-	Integrity            IntegritySnapshot        `json:"integrity"`
-	Traces               TracesSnapshot           `json:"traces"`
-	Sources              []SourceSnapshot         `json:"sources"`
-	Warnings             []WarningSnapshot        `json:"warnings"`
+	SchemaVersion        string                 `json:"schemaVersion"`
+	PaymentID            uuid.UUID              `json:"paymentId"`
+	SnapshotID           string                 `json:"snapshotId"`
+	CollectedAt          time.Time              `json:"collectedAt"`
+	Payment              PaymentSnapshot        `json:"payment"`
+	Route                RouteSnapshot          `json:"route"`
+	Operations           []OperationSnapshot    `json:"operations"`
+	Transitions          []TransitionSnapshot   `json:"transitions"`
+	TransitionsTruncated bool                   `json:"transitionsTruncated"`
+	Recovery             RecoverySnapshot       `json:"recovery"`
+	Reconciliation       ReconciliationSnapshot `json:"reconciliation"`
+	Integrity            IntegritySnapshot      `json:"integrity"`
+	Traces               TracesSnapshot         `json:"traces"`
+	Sources              []SourceSnapshot       `json:"sources"`
+	Warnings             []WarningSnapshot      `json:"warnings"`
 }
 
 // PaymentSnapshot holds authoritative central payment state.

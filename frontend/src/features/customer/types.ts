@@ -1,4 +1,4 @@
-import type { Account, Payment, Recipient, User, View } from "../../types";
+import type { Account, Payment, User, View } from "../../types";
 import type { OfflineIntent } from "../../offlineQueue";
 import type { DurableUnresolvedIntent, DurableUnresolvedStore } from "../../unresolvedStore";
 

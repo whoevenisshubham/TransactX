@@ -1,7 +1,6 @@
 import { test, expect } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
-import { installFixtureApi, paymentId, investigationId, fulfillFixture, fixture, worklistFixture } from "./support/opsFixtures";
-import { adminFixtures, participant, operationId, start, end } from "./support/adminFixtures";
+import { installFixtureApi } from "./support/opsFixtures";
+import { adminFixtures } from "./support/adminFixtures";
 
 const headers = {
   "access-control-allow-origin": "http://127.0.0.1:4173",

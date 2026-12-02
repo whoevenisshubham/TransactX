@@ -60,10 +60,7 @@ export class StorageUnavailableError extends Error {
 export class ActiveReservationConflictError extends Error {
   readonly existingReservation: ActiveReservation;
 
-  constructor(
-    message: string,
-    existingReservation: ActiveReservation
-  ) {
+  constructor(message: string, existingReservation: ActiveReservation) {
     super(message);
     this.name = "ActiveReservationConflictError";
     this.existingReservation = existingReservation;
@@ -72,9 +69,7 @@ export class ActiveReservationConflictError extends Error {
 
 export function isTerminalState(state: UnresolvedState): boolean {
   return (
-    state === "RESOLVED_COMPLETED" ||
-    state === "RESOLVED_FAILED" ||
-    state === "RESOLVED_REVERSED"
+    state === "RESOLVED_COMPLETED" || state === "RESOLVED_FAILED" || state === "RESOLVED_REVERSED"
   );
 }
 
@@ -86,9 +81,7 @@ export function isTerminalOutcome(category: PaymentOutcomeCategory): boolean {
   );
 }
 
-export function classifyPaymentOutcome(
-  paymentOrStatus: unknown
-): PaymentOutcomeCategory {
+export function classifyPaymentOutcome(paymentOrStatus: unknown): PaymentOutcomeCategory {
   let rawState: string | undefined;
   if (typeof paymentOrStatus === "string") {
     rawState = paymentOrStatus;
@@ -165,7 +158,7 @@ export class DurableUnresolvedStore {
     ownerUserId: string,
     dbName = UNRESOLVED_STORE_DB,
     idbFactory: IDBFactory | undefined = globalThis.indexedDB,
-    allowMemoryFallback = false
+    allowMemoryFallback = false,
   ) {
     if (!ownerUserId.trim()) {
       throw new Error("Durable unresolved store requires an authenticated owner");
@@ -262,11 +255,7 @@ export class DurableUnresolvedStore {
         request.onerror = () => {
           this.memoryOnlyMode = true;
           const err = request.error ?? new Error("Failed to open unresolved intents IndexedDB");
-          reject(
-            this.allowMemoryFallback
-              ? err
-              : new StorageUnavailableError(err.message)
-          );
+          reject(this.allowMemoryFallback ? err : new StorageUnavailableError(err.message));
         };
       });
     }
@@ -289,13 +278,14 @@ export class DurableUnresolvedStore {
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(
           [ACTIVE_RESERVATIONS_STORE_NAME, UNRESOLVED_STORE_NAME],
-          "readwrite"
+          "readwrite",
         );
         const activeStore = tx.objectStore(ACTIVE_RESERVATIONS_STORE_NAME);
         const intentStore = tx.objectStore(UNRESOLVED_STORE_NAME);
 
         const checkReq = activeStore.get(this.ownerUserId);
-        checkReq.onerror = () => reject(checkReq.error ?? new Error("Active reservation check failed"));
+        checkReq.onerror = () =>
+          reject(checkReq.error ?? new Error("Active reservation check failed"));
         checkReq.onsuccess = () => {
           const existing = checkReq.result as ActiveReservation | undefined;
           if (
@@ -306,8 +296,8 @@ export class DurableUnresolvedStore {
             reject(
               new ActiveReservationConflictError(
                 "Another payment reservation is already active for this account.",
-                existing
-              )
+                existing,
+              ),
             );
             return;
           }
@@ -346,7 +336,7 @@ export class DurableUnresolvedStore {
       }
       if (!this.allowMemoryFallback) {
         throw new StorageUnavailableError(
-          err instanceof Error ? err.message : "IndexedDB reservation failed"
+          err instanceof Error ? err.message : "IndexedDB reservation failed",
         );
       }
       // Memory fallback mode when allowed
@@ -358,7 +348,7 @@ export class DurableUnresolvedStore {
       ) {
         throw new ActiveReservationConflictError(
           "Another payment reservation is already active for this account.",
-          existing
+          existing,
         );
       }
       const resRecord: ActiveReservation = {
@@ -386,7 +376,7 @@ export class DurableUnresolvedStore {
   async resolveTerminal(
     clientRequestId: string,
     outcomeState: "RESOLVED_COMPLETED" | "RESOLVED_FAILED" | "RESOLVED_REVERSED",
-    paymentId?: string
+    paymentId?: string,
   ): Promise<void> {
     const now = new Date().toISOString();
     let db: IDBDatabase | null = null;
@@ -400,7 +390,7 @@ export class DurableUnresolvedStore {
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(
           [ACTIVE_RESERVATIONS_STORE_NAME, UNRESOLVED_STORE_NAME],
-          "readwrite"
+          "readwrite",
         );
         const activeStore = tx.objectStore(ACTIVE_RESERVATIONS_STORE_NAME);
         const intentStore = tx.objectStore(UNRESOLVED_STORE_NAME);
@@ -467,7 +457,7 @@ export class DurableUnresolvedStore {
     state: UnresolvedState,
     paymentId?: string,
     lastHttpStatus?: number,
-    lastError?: string
+    lastError?: string,
   ): Promise<void> {
     const now = new Date().toISOString();
     try {
@@ -475,7 +465,7 @@ export class DurableUnresolvedStore {
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(
           [ACTIVE_RESERVATIONS_STORE_NAME, UNRESOLVED_STORE_NAME],
-          "readwrite"
+          "readwrite",
         );
         const activeStore = tx.objectStore(ACTIVE_RESERVATIONS_STORE_NAME);
         const intentStore = tx.objectStore(UNRESOLVED_STORE_NAME);
@@ -562,7 +552,7 @@ export class DurableUnresolvedStore {
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(
           [ACTIVE_RESERVATIONS_STORE_NAME, UNRESOLVED_STORE_NAME],
-          "readwrite"
+          "readwrite",
         );
         const intentStore = tx.objectStore(UNRESOLVED_STORE_NAME);
         const activeStore = tx.objectStore(ACTIVE_RESERVATIONS_STORE_NAME);
@@ -719,7 +709,7 @@ export class DurableUnresolvedStore {
   async markResolved(
     clientRequestId: string,
     state: "RESOLVED_COMPLETED" | "RESOLVED_FAILED" | "RESOLVED_REVERSED",
-    paymentId?: string
+    paymentId?: string,
   ): Promise<void> {
     await this.resolveTerminal(clientRequestId, state, paymentId);
   }
@@ -734,7 +724,7 @@ export class DurableUnresolvedStore {
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(
           [ACTIVE_RESERVATIONS_STORE_NAME, UNRESOLVED_STORE_NAME],
-          "readwrite"
+          "readwrite",
         );
         const intentStore = tx.objectStore(UNRESOLVED_STORE_NAME);
         const activeStore = tx.objectStore(ACTIVE_RESERVATIONS_STORE_NAME);

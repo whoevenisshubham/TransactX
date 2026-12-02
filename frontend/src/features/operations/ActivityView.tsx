@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
-import { Button, InlineError, PageHeader, Skeleton } from "../../components";
+import { Button, InlineError, PageHeader } from "../../components";
 import type { ActivityEvent } from "./types";
-import { ConsoleIcon } from "./ConsoleIcon";
+import { ConsoleIcon, ConsoleSkeleton } from "./ConsoleIcon";
 import { formatIso } from "./format";
 
 export function ActivityView({ token, liveRevision }: { token: string; liveRevision: number }) {
@@ -11,23 +11,30 @@ export function ActivityView({ token, liveRevision }: { token: string; liveRevis
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  function loadEvents(offset = 0, append = false) {
-    setLoading(true);
-    setError("");
-    api.opsActivity(token, 50, offset)
-      .then((page) => {
-        setEvents((current) => (append ? [...current, ...(page.items ?? [])] : page.items ?? []));
-        setNextOffset(page.nextOffset);
-      })
-      .catch((err) => {
-        setError(err instanceof Error ? err.message : "Failed to load operational activity.");
-      })
-      .finally(() => setLoading(false));
-  }
+  const loadEvents = useCallback(
+    (offset = 0, append = false) => {
+      setLoading(true);
+      setError("");
+      api
+        .opsActivity(token, 50, offset)
+        .then((page) => {
+          setEvents((current) =>
+            append ? [...current, ...(page.items ?? [])] : (page.items ?? []),
+          );
+          setNextOffset(page.nextOffset);
+        })
+        .catch((err) => {
+          setError(err instanceof Error ? err.message : "Failed to load operational activity.");
+        })
+        .finally(() => setLoading(false));
+    },
+    [token],
+  );
 
   useEffect(() => {
-    loadEvents(0, false);
-  }, [token, liveRevision]);
+    const timer = window.setTimeout(() => loadEvents(0, false), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadEvents, liveRevision]);
 
   return (
     <>
@@ -54,7 +61,12 @@ export function ActivityView({ token, liveRevision }: { token: string; liveRevis
         </div>
       ) : (
         <section className="section-block">
-          <div className="console-table-wrap" tabIndex={0} role="region" aria-label="Operational evidence table">
+          <section
+            className="console-table-wrap"
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard focus required for horizontally scrollable overflow table
+            tabIndex={0}
+            aria-label="Operational evidence table"
+          >
             <table className="console-table">
               <thead>
                 <tr>
@@ -69,13 +81,17 @@ export function ActivityView({ token, liveRevision }: { token: string; liveRevis
               <tbody>
                 {events.map((ev) => (
                   <tr key={ev.id}>
-                    <td className="ops-mono tabular-nums text-xs whitespace-nowrap">{formatIso(ev.occurredAt)}</td>
+                    <td className="ops-mono tabular-nums text-xs whitespace-nowrap">
+                      {formatIso(ev.occurredAt)}
+                    </td>
                     <td>
                       <span className="console-pill console-pill-neutral">{ev.category}</span>
                     </td>
                     <td>
                       <span className="font-medium text-[var(--text-primary)]">{ev.title}</span>
-                      <div className="ops-mono text-[11px] text-[var(--text-tertiary)]">{ev.eventType}</div>
+                      <div className="ops-mono text-[11px] text-[var(--text-tertiary)]">
+                        {ev.eventType}
+                      </div>
                     </td>
                     <td className="ops-mono font-semibold">{ev.targetId || "—"}</td>
                     <td>{ev.summary}</td>
@@ -85,8 +101,8 @@ export function ActivityView({ token, liveRevision }: { token: string; liveRevis
                           ev.severity === "ERROR"
                             ? "console-pill-error"
                             : ev.severity === "WARNING"
-                            ? "console-pill-warning"
-                            : "console-pill-success"
+                              ? "console-pill-warning"
+                              : "console-pill-success"
                         }`}
                       >
                         {ev.severity}
@@ -96,7 +112,7 @@ export function ActivityView({ token, liveRevision }: { token: string; liveRevis
                 ))}
               </tbody>
             </table>
-          </div>
+          </section>
         </section>
       )}
       {nextOffset !== undefined && (
@@ -105,19 +121,5 @@ export function ActivityView({ token, liveRevision }: { token: string; liveRevis
         </Button>
       )}
     </>
-  );
-}
-
-function ConsoleSkeleton() {
-  return (
-    <div style={{ display: "grid", gap: "1rem" }}>
-      <Skeleton className="skeleton-heading" />
-      <div className="console-grid-4">
-        <Skeleton className="skeleton-block" />
-        <Skeleton className="skeleton-block" />
-        <Skeleton className="skeleton-block" />
-        <Skeleton className="skeleton-block" />
-      </div>
-    </div>
   );
 }

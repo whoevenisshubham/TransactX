@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../api";
 import { Button, InlineError, PageHeader } from "../../components";
 import type {
@@ -26,18 +26,24 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
   const [verifyResult, setVerifyResult] = useState<IntegrityVerifyProofResult | null>(null);
   const [verifyError, setVerifyError] = useState("");
   const selectedRunIdRef = useRef<string | null>(null);
-  const proofParamsRef = useRef<{ participantId: string; scopeFrom: string; scopeTo: string; operationId: string } | null>(null);
+  const proofParamsRef = useRef<{
+    participantId: string;
+    scopeFrom: string;
+    scopeTo: string;
+    operationId: string;
+  } | null>(null);
   const proofGenRef = useRef(0);
   const verifyGenRef = useRef(0);
   const detailGenRef = useRef(0);
 
-  async function loadIntegrity() {
+  const loadIntegrity = useCallback(async () => {
     try {
       const status = await api.opsIntegrityStatus(token);
       setIntegrityRuns(status.runs ?? []);
-      const targetRunId = selectedRunIdRef.current && status.runs?.some((r) => r.runId === selectedRunIdRef.current)
-        ? selectedRunIdRef.current
-        : status.runs?.[0]?.runId;
+      const targetRunId =
+        selectedRunIdRef.current && status.runs?.some((r) => r.runId === selectedRunIdRef.current)
+          ? selectedRunIdRef.current
+          : status.runs?.[0]?.runId;
       if (targetRunId) {
         selectedRunIdRef.current = targetRunId;
         const currentGen = ++detailGenRef.current;
@@ -50,11 +56,12 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
     } catch (err) {
       setIntegrityError(err instanceof Error ? err.message : "Could not load integrity state.");
     }
-  }
+  }, [token]);
 
   useEffect(() => {
-    void loadIntegrity();
-  }, [token, liveRevision]);
+    const timer = window.setTimeout(() => void loadIntegrity(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadIntegrity, liveRevision]);
 
   async function runIntegrity() {
     setChecking(true);
@@ -63,7 +70,9 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
     const hasFrom = Boolean(scopeFrom);
     const hasTo = Boolean(scopeTo);
     if ((hasPart || hasFrom || hasTo) && !(hasPart && hasFrom && hasTo)) {
-      setIntegrityError("Participant ID, scope start, and scope end must all be provided together to verify Merkle consistency.");
+      setIntegrityError(
+        "Participant ID, scope start, and scope end must all be provided together to verify Merkle consistency.",
+      );
       setChecking(false);
       return;
     }
@@ -94,7 +103,13 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
     setVerifyResult(null);
     setVerifyError("");
     try {
-      const res = await api.opsReconciliationGetProof(operationId, participantId, scopeFrom, scopeTo, token);
+      const res = await api.opsReconciliationGetProof(
+        operationId,
+        participantId,
+        scopeFrom,
+        scopeTo,
+        token,
+      );
       if (currentProofGen !== proofGenRef.current) return;
       proofParamsRef.current = { participantId, scopeFrom, scopeTo, operationId };
       setProof(res);
@@ -118,7 +133,13 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
     setVerifyError("");
     setVerifyResult(null);
     try {
-      const res = await api.opsReconciliationVerifyProof(params.participantId, params.scopeFrom, params.scopeTo, proof, token);
+      const res = await api.opsReconciliationVerifyProof(
+        params.participantId,
+        params.scopeFrom,
+        params.scopeTo,
+        proof,
+        token,
+      );
       if (currentVerifyGen !== verifyGenRef.current) return;
       if (proofParamsRef.current?.operationId !== boundOpId) return;
       setVerifyResult(res);
@@ -142,12 +163,17 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
       />
       <div className="console-card space-y-3">
         <h3>Financial integrity</h3>
-        <p className="ops-muted">Run the general checks, or fill participant and scope below to include Merkle commitment consistency.</p>
+        <p className="ops-muted">
+          Run the general checks, or fill participant and scope below to include Merkle commitment
+          consistency.
+        </p>
         <div className="flex flex-wrap gap-2">
           <Button onClick={runIntegrity} disabled={checking}>
             {checking ? "Checking..." : "Run integrity checks"}
           </Button>
-          <Button variant="secondary" onClick={loadIntegrity}>Refresh history</Button>
+          <Button variant="secondary" onClick={loadIntegrity}>
+            Refresh history
+          </Button>
         </div>
         {integrityError && <InlineError message={integrityError} />}
         {integrityRuns.length === 0 && <p>No integrity checks recorded.</p>}
@@ -167,13 +193,16 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
                 }
               } catch (err) {
                 if (currentGen === detailGenRef.current) {
-                  setIntegrityError(err instanceof Error ? err.message : "Could not load integrity run.");
+                  setIntegrityError(
+                    err instanceof Error ? err.message : "Could not load integrity run.",
+                  );
                 }
               }
             }}
             style={{ display: "block", marginTop: "0.8rem" }}
           >
-            {run.startedAt} · {run.status} · {run.summary.failed} failed · {run.summary.errors} errors
+            {run.startedAt} · {run.status} · {run.summary.failed} failed · {run.summary.errors}{" "}
+            errors
           </button>
         ))}
         {integrityDetail && (
@@ -188,8 +217,8 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
                       check.status === "PASS"
                         ? "console-pill-success"
                         : check.status === "FAIL" || check.status === "ERROR"
-                        ? "console-pill-error"
-                        : "console-pill-warning"
+                          ? "console-pill-error"
+                          : "console-pill-warning"
                     }`}
                   >
                     {check.status}
@@ -242,7 +271,9 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
             />
           </div>
           <div className="form-actions">
-            <Button type="submit" disabled={loading}>Fetch Proof</Button>
+            <Button type="submit" disabled={loading}>
+              Fetch Proof
+            </Button>
           </div>
         </form>
         {error && <InlineError message={error} />}
@@ -262,20 +293,29 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
             <div
               className="console-notice-box rounded-xl border p-4 mb-6 flex items-start gap-3"
               style={{
-                borderColor: verifyResult.valid ? "var(--status-success-border)" : "var(--status-danger-border)",
+                borderColor: verifyResult.valid
+                  ? "var(--status-success-border)"
+                  : "var(--status-danger-border)",
                 color: verifyResult.valid ? "var(--status-success-fg)" : "var(--status-danger-fg)",
-                background: verifyResult.valid ? "var(--status-success-bg)" : "var(--status-danger-bg)",
+                background: verifyResult.valid
+                  ? "var(--status-success-bg)"
+                  : "var(--status-danger-bg)",
               }}
             >
-              <span className="mt-0.5 shrink-0">
-                {verifyResult.valid ? "✓" : "!"}
-              </span>
+              <span className="mt-0.5 shrink-0">{verifyResult.valid ? "✓" : "!"}</span>
               <div>
-                <h4 className="font-display font-bold tracking-tight" style={{ margin: "0 0 0.35rem 0" }}>
+                <h4
+                  className="font-display font-bold tracking-tight"
+                  style={{ margin: "0 0 0.35rem 0" }}
+                >
                   {verifyResult.valid ? "VERIFICATION SUCCESSFUL" : "VERIFICATION FAILED"}
                 </h4>
-                <p className="integrity-reconstructed-root" style={{ margin: 0, fontSize: "0.85rem" }}>
-                  Reconstructed Root: <span className="ops-mono">{verifyResult.reconstructedRoot}</span>
+                <p
+                  className="integrity-reconstructed-root"
+                  style={{ margin: 0, fontSize: "0.85rem" }}
+                >
+                  Reconstructed Root:{" "}
+                  <span className="ops-mono">{verifyResult.reconstructedRoot}</span>
                 </p>
               </div>
             </div>
@@ -284,7 +324,9 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
           <div className="console-spec-list">
             <div className="console-spec-item">
               <span className="console-spec-label">Leaf Hash</span>
-              <span className="console-spec-val" style={{ fontFamily: "monospace" }}>{proof.leafHashHex}</span>
+              <span className="console-spec-val" style={{ fontFamily: "monospace" }}>
+                {proof.leafHashHex}
+              </span>
             </div>
             <div className="console-spec-item">
               <span className="console-spec-label">Generation</span>
@@ -292,13 +334,22 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
             </div>
             <div className="console-spec-item">
               <span className="console-spec-label">Expected Root</span>
-              <span className="console-spec-val" style={{ fontFamily: "monospace" }}>{proof.expectedRootHex}</span>
+              <span className="console-spec-val" style={{ fontFamily: "monospace" }}>
+                {proof.expectedRootHex}
+              </span>
             </div>
           </div>
 
           <h4>Bucket Path ({proof.bucketPath?.length || 0} nodes)</h4>
           {proof.bucketPath?.length > 0 ? (
-            <ul style={{ fontFamily: "monospace", fontSize: "0.85rem", listStyle: "none", paddingLeft: 0 }}>
+            <ul
+              style={{
+                fontFamily: "monospace",
+                fontSize: "0.85rem",
+                listStyle: "none",
+                paddingLeft: 0,
+              }}
+            >
               {proof.bucketPath.map((p, i) => (
                 <li key={i} style={{ marginBottom: "0.25rem" }}>
                   <strong>{p.position}</strong>: {p.hashHex || "PROMOTED"}
@@ -311,7 +362,14 @@ export function IntegrityView({ token, liveRevision }: { token: string; liveRevi
 
           <h4>Global Path ({proof.globalPath?.length || 0} nodes)</h4>
           {proof.globalPath?.length > 0 ? (
-            <ul style={{ fontFamily: "monospace", fontSize: "0.85rem", listStyle: "none", paddingLeft: 0 }}>
+            <ul
+              style={{
+                fontFamily: "monospace",
+                fontSize: "0.85rem",
+                listStyle: "none",
+                paddingLeft: 0,
+              }}
+            >
               {proof.globalPath.map((p, i) => (
                 <li key={i} style={{ marginBottom: "0.25rem" }}>
                   <strong>{p.position}</strong>: {p.hashHex || "PROMOTED"}

@@ -16,9 +16,24 @@ export function ThemeToggle({
   const { theme, resolvedTheme, setTheme } = useTheme();
 
   const options: { value: Theme; label: string; shortLabel: string; icon: React.ReactNode }[] = [
-    { value: "light", label: "Light mode", shortLabel: "Light", icon: <Sun className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> },
-    { value: "dark", label: "Dark mode", shortLabel: "Dark", icon: <Moon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> },
-    { value: "system", label: "System sync", shortLabel: "System", icon: <Monitor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> },
+    {
+      value: "light",
+      label: "Light mode",
+      shortLabel: "Light",
+      icon: <Sun className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+    },
+    {
+      value: "dark",
+      label: "Dark mode",
+      shortLabel: "Dark",
+      icon: <Moon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+    },
+    {
+      value: "system",
+      label: "System sync",
+      shortLabel: "System",
+      icon: <Monitor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+    },
   ];
 
   // Compact cycle button for slim desktop icon-rail or tight mobile toolbars
@@ -84,8 +99,8 @@ export function ThemeToggle({
               fullWidth
                 ? "flex-1 gap-1 px-1 py-1 text-[10.5px]"
                 : compact
-                ? "gap-1.5 px-2 py-1 text-xs"
-                : "gap-1.5 px-2 sm:px-2.5 py-1 text-xs"
+                  ? "gap-1.5 px-2 py-1 text-xs"
+                  : "gap-1.5 px-2 sm:px-2.5 py-1 text-xs"
             } font-medium rounded-md transition-colors whitespace-nowrap overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] cursor-pointer ${
               isSelected
                 ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-subtle)] font-semibold"

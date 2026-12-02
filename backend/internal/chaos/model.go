@@ -11,12 +11,12 @@ import (
 type ScenarioType string
 
 const (
-	ScenarioTypeBankOutage       ScenarioType = "BANK_OUTAGE"
-	ScenarioTypeLatency          ScenarioType = "LATENCY"
-	ScenarioTypeTransientDrop    ScenarioType = "TRANSIENT_DROP"
-	ScenarioTypeTransient        ScenarioType = "TRANSIENT"
-	ScenarioTypeMessageDrop      ScenarioType = "MESSAGE_DROP"
-	ScenarioTypePartition        ScenarioType = "TEMPORARY_PARTITION"
+	ScenarioTypeBankOutage    ScenarioType = "BANK_OUTAGE"
+	ScenarioTypeLatency       ScenarioType = "LATENCY"
+	ScenarioTypeTransientDrop ScenarioType = "TRANSIENT_DROP"
+	ScenarioTypeTransient     ScenarioType = "TRANSIENT"
+	ScenarioTypeMessageDrop   ScenarioType = "MESSAGE_DROP"
+	ScenarioTypePartition     ScenarioType = "TEMPORARY_PARTITION"
 )
 
 type EventType string
@@ -50,9 +50,9 @@ var (
 	ErrTargetNotFound    = errors.New("target is not a configured execution or health target")
 
 	// Domain simulation errors injected at the communication seam
-	ErrBankOutage        = errors.New("chaos simulation: bank endpoint unavailable")
-	ErrNetworkPartition  = errors.New("chaos simulation: network partition to target")
-	ErrTransientDrop     = errors.New("chaos simulation: message dropped transiently")
+	ErrBankOutage       = errors.New("chaos simulation: bank endpoint unavailable")
+	ErrNetworkPartition = errors.New("chaos simulation: network partition to target")
+	ErrTransientDrop    = errors.New("chaos simulation: message dropped transiently")
 )
 
 type ScenarioParameters struct {
@@ -103,20 +103,20 @@ func (p *ScenarioParameters) Validate(st ScenarioType) error {
 }
 
 type ChaosScenario struct {
-	ID          uuid.UUID          `json:"id"`
-	ScenarioID  string             `json:"scenarioId"`
-	Type        ScenarioType       `json:"type"`
-	TargetID    string             `json:"targetId"`
-	Parameters  ScenarioParameters `json:"parameters"`
-	StartedAt   time.Time          `json:"startedAt"`
-	ExpiresAt   time.Time          `json:"expiresAt"`
-	StoppedAt   *time.Time         `json:"stoppedAt,omitempty"`
-	Active      bool               `json:"active"`
-	Mode        string             `json:"mode"`
-	CreatedBy   string             `json:"createdBy"`
-	StoppedBy   *string            `json:"stoppedBy,omitempty"`
-	CreatedAt   time.Time          `json:"createdAt"`
-	UpdatedAt   time.Time          `json:"updatedAt"`
+	ID         uuid.UUID          `json:"id"`
+	ScenarioID string             `json:"scenarioId"`
+	Type       ScenarioType       `json:"type"`
+	TargetID   string             `json:"targetId"`
+	Parameters ScenarioParameters `json:"parameters"`
+	StartedAt  time.Time          `json:"startedAt"`
+	ExpiresAt  time.Time          `json:"expiresAt"`
+	StoppedAt  *time.Time         `json:"stoppedAt,omitempty"`
+	Active     bool               `json:"active"`
+	Mode       string             `json:"mode"`
+	CreatedBy  string             `json:"createdBy"`
+	StoppedBy  *string            `json:"stoppedBy,omitempty"`
+	CreatedAt  time.Time          `json:"createdAt"`
+	UpdatedAt  time.Time          `json:"updatedAt"`
 }
 
 type ChaosEvent struct {

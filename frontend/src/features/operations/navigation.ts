@@ -1,7 +1,7 @@
 import type { ConsoleView, NavigationGroup } from "./types";
 
 export function readConsoleView(
-  pathname = typeof window !== "undefined" ? window.location.pathname : "/console"
+  pathname = typeof window !== "undefined" ? window.location.pathname : "/console",
 ): ConsoleView {
   if (pathname === "/console/worklist") return "c-worklist";
   if (/^\/console\/payments\/[0-9a-f-]{36}$/i.test(pathname)) return "c-payment-evidence";

@@ -27,7 +27,8 @@ const personas: PersonaConfig[] = [
     key: "customer",
     title: "Customer",
     name: "Alice · Bank A",
-    description: "Send a payment, review your balance, view a payment receipt and inspect the available transaction evidence.",
+    description:
+      "Send a payment, review your balance, view a payment receipt and inspect the available transaction evidence.",
     roleScope: "Consumer Participant · Bank A",
     accentColor: "rgba(59, 130, 246, 0.2)",
     icon: <Send className="w-5 h-5 text-[var(--blueprint-cobalt,#2563eb)]" />,
@@ -36,7 +37,8 @@ const personas: PersonaConfig[] = [
     key: "merchant",
     title: "Merchant",
     name: "Demo Store · Bank B",
-    description: "Share your QR, review recent incoming payments and refresh to fetch current observations.",
+    description:
+      "Share your QR, review recent incoming payments and refresh to fetch current observations.",
     roleScope: "Merchant Receiving Station · Bank B",
     accentColor: "rgba(16, 185, 129, 0.2)",
     icon: <QrCode className="w-5 h-5 text-[var(--blueprint-emerald,#059669)]" />,
@@ -45,7 +47,8 @@ const personas: PersonaConfig[] = [
     key: "operator",
     title: "Operator",
     name: "Read-only viewer",
-    description: "Follow payment journeys, compare bank evidence and investigate ambiguous outcomes.",
+    description:
+      "Follow payment journeys, compare bank evidence and investigate ambiguous outcomes.",
     roleScope: "Forensic View · Read-Only (OPS_VIEWER)",
     accentColor: "rgba(139, 92, 246, 0.2)",
     icon: <Activity className="w-5 h-5 text-[var(--blueprint-violet,#7c3aed)]" />,
@@ -66,7 +69,7 @@ export function DemoPage({ onAuthenticated }: { onAuthenticated: (token: string)
     const started = Date.now();
     const timer = window.setInterval(
       () => setElapsed(Math.floor((Date.now() - started) / 1000)),
-      1000
+      1000,
     );
     return () => window.clearInterval(timer);
   }, [busy]);
@@ -95,7 +98,7 @@ export function DemoPage({ onAuthenticated }: { onAuthenticated: (token: string)
         setError(
           failure instanceof Error
             ? failure.message
-            : "Demo access is unavailable. Please try again."
+            : "Demo access is unavailable. Please try again.",
         );
       }
     } finally {
@@ -117,7 +120,10 @@ export function DemoPage({ onAuthenticated }: { onAuthenticated: (token: string)
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] antialiased transition-colors relative">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-80 tx-aurora-horizon" aria-hidden="true" />
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 h-80 tx-aurora-horizon"
+        aria-hidden="true"
+      />
       <PublicHeader />
 
       <main className="relative z-10 flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
@@ -128,11 +134,13 @@ export function DemoPage({ onAuthenticated }: { onAuthenticated: (token: string)
             <ScrambleText text="EXPLORE THE LIVE SIMULATED NETWORK" />
           </div>
           <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[var(--text-primary)]">
-            One system.<br />
+            One system.
+            <br />
             <span className="text-[var(--text-secondary)]">Choose your perspective.</span>
           </h1>
           <p className="demo-lead text-sm text-[var(--text-secondary)] leading-relaxed">
-            No registration needed. These shared synthetic accounts use simulated money. Their activity is visible to other demo visitors.
+            No registration needed. These shared synthetic accounts use simulated money. Their
+            activity is visible to other demo visitors.
           </p>
         </div>
 
@@ -142,11 +150,13 @@ export function DemoPage({ onAuthenticated }: { onAuthenticated: (token: string)
             ↳
           </span>
           <p className="text-[var(--text-secondary)] leading-relaxed m-0">
-            The free backend sleeps between visits. Your first sign-in may take longer while it wakes.{" "}
+            The free backend sleeps between visits. Your first sign-in may take longer while it
+            wakes.{" "}
             <strong className="text-[var(--text-primary)]">
               Public demo access never grants administrator controls.
             </strong>{" "}
-            Operator access is restricted to read-only viewing (<code className="font-mono text-[11px]">OPS_VIEWER</code>).
+            Operator access is restricted to read-only viewing (
+            <code className="font-mono text-[11px]">OPS_VIEWER</code>).
           </p>
         </div>
 
@@ -161,7 +171,11 @@ export function DemoPage({ onAuthenticated }: { onAuthenticated: (token: string)
               <div className="space-y-1">
                 <p className="font-semibold m-0">{error}</p>
                 <p className="opacity-90 m-0">
-                  You can retry the connection, inspect <a href="/showcase" className="underline font-semibold">/showcase</a> offline scenarios, or sign in with private credentials.
+                  You can retry the connection, inspect{" "}
+                  <a href="/showcase" className="underline font-semibold">
+                    /showcase
+                  </a>{" "}
+                  offline scenarios, or sign in with private credentials.
                 </p>
               </div>
             </div>
@@ -260,11 +274,21 @@ export function DemoPage({ onAuthenticated }: { onAuthenticated: (token: string)
 
         {/* Live Elapsed Progress Ring & Cancellation */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-raised)]/40 text-xs">
-          <div className="demo-progress flex items-center gap-3 text-xs font-mono text-[var(--text-secondary)]" role="status">
+          <div
+            className="demo-progress flex items-center gap-3 text-xs font-mono text-[var(--text-secondary)]"
+            role="status"
+          >
             {busy ? (
               <>
                 <svg className="w-5 h-5 shrink-0 -rotate-90" viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9" fill="none" stroke="var(--border-hairline)" strokeWidth="2.5" />
+                  <circle
+                    cx="12"
+                    cy="12"
+                    r="9"
+                    fill="none"
+                    stroke="var(--border-hairline)"
+                    strokeWidth="2.5"
+                  />
                   <circle
                     cx="12"
                     cy="12"
@@ -278,10 +302,7 @@ export function DemoPage({ onAuthenticated }: { onAuthenticated: (token: string)
                   />
                 </svg>
                 <span>
-                  {elapsed < 5
-                    ? "Waking sandbox…"
-                    : `Checking backend health (${elapsed}s)`}{" "}
-                  ·{" "}
+                  {elapsed < 5 ? "Waking sandbox…" : `Checking backend health (${elapsed}s)`} ·{" "}
                   <a
                     href="/showcase"
                     className="font-semibold text-[var(--action-accent-bg)] underline hover:opacity-80"
@@ -293,9 +314,13 @@ export function DemoPage({ onAuthenticated }: { onAuthenticated: (token: string)
               </>
             ) : (
               <span className="flex items-center gap-2">
-                <Clock className="w-3.5 h-3.5 text-[var(--text-tertiary)] shrink-0" aria-hidden="true" />
+                <Clock
+                  className="w-3.5 h-3.5 text-[var(--text-tertiary)] shrink-0"
+                  aria-hidden="true"
+                />
                 <span>
-                  Shared demo accounts are separate from private sign-in. Public operator demo is strictly read-only (OPS_VIEWER).
+                  Shared demo accounts are separate from private sign-in. Public operator demo is
+                  strictly read-only (OPS_VIEWER).
                 </span>
               </span>
             )}

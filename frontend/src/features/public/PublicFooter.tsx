@@ -20,7 +20,10 @@ export function PublicFooter() {
           </p>
         </div>
 
-        <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium">
+        <nav
+          aria-label="Footer"
+          className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium"
+        >
           <a
             href={source}
             target="_blank"

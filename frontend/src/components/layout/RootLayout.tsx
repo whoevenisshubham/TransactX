@@ -18,12 +18,40 @@ export function RootLayout({
   const location = useLocation();
 
   const navItems = [
-    { to: "/", label: "Overview", icon: <Layers className="w-4 h-4 shrink-0" aria-hidden="true" /> },
-    { to: "/pay", label: "Send Money", icon: <Wallet className="w-4 h-4 shrink-0" aria-hidden="true" />, role: "CUSTOMER" },
-    { to: "/transactions", label: "Activity", icon: <Activity className="w-4 h-4 shrink-0" aria-hidden="true" />, role: "CUSTOMER" },
-    { to: "/merchant", label: "Merchant Station", icon: <Store className="w-4 h-4 shrink-0" aria-hidden="true" />, role: "MERCHANT" },
-    { to: "/console/worklist", label: "Ops Console", icon: <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />, opsOnly: true },
-    { to: "/design-system", label: "Design System", icon: <Layers className="w-4 h-4 shrink-0" aria-hidden="true" /> },
+    {
+      to: "/",
+      label: "Overview",
+      icon: <Layers className="w-4 h-4 shrink-0" aria-hidden="true" />,
+    },
+    {
+      to: "/pay",
+      label: "Send Money",
+      icon: <Wallet className="w-4 h-4 shrink-0" aria-hidden="true" />,
+      role: "CUSTOMER",
+    },
+    {
+      to: "/transactions",
+      label: "Activity",
+      icon: <Activity className="w-4 h-4 shrink-0" aria-hidden="true" />,
+      role: "CUSTOMER",
+    },
+    {
+      to: "/merchant",
+      label: "Merchant Station",
+      icon: <Store className="w-4 h-4 shrink-0" aria-hidden="true" />,
+      role: "MERCHANT",
+    },
+    {
+      to: "/console/worklist",
+      label: "Ops Console",
+      icon: <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />,
+      opsOnly: true,
+    },
+    {
+      to: "/design-system",
+      label: "Design System",
+      icon: <Layers className="w-4 h-4 shrink-0" aria-hidden="true" />,
+    },
   ];
 
   const filteredNav = navItems.filter((item) => {
@@ -60,7 +88,10 @@ export function RootLayout({
               </div>
             </Link>
 
-            <nav aria-label="Design system navigation" className="hidden lg:flex items-center gap-1">
+            <nav
+              aria-label="Design system navigation"
+              className="hidden lg:flex items-center gap-1"
+            >
               {filteredNav.map((item) => {
                 const isActive = location.pathname === item.to;
                 return (
@@ -99,7 +130,10 @@ export function RootLayout({
       </header>
 
       {/* Main Body */}
-      <main id="root-main" className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 min-w-0">
+      <main
+        id="root-main"
+        className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 min-w-0"
+      >
         {children}
       </main>
 
@@ -107,7 +141,8 @@ export function RootLayout({
       <footer className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] py-6 text-xs text-[var(--text-secondary)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
           <p className="max-w-xl">
-            © 2026 TransactX Foundation · Double-entry invariant verified · Non-custodial simulation testbed.
+            © 2026 TransactX Foundation · Double-entry invariant verified · Non-custodial simulation
+            testbed.
           </p>
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 font-mono text-[11px]">
             <span>ENGINE: v4.0</span>
@@ -139,9 +174,13 @@ export function PageContainer({
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-[var(--border-hairline)]">
           <div className="min-w-0">
             {title && (
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--text-primary)]">{title}</h1>
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--text-primary)]">
+                {title}
+              </h1>
             )}
-            {subtitle && <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1">{subtitle}</p>}
+            {subtitle && (
+              <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1">{subtitle}</p>
+            )}
           </div>
           {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
         </div>

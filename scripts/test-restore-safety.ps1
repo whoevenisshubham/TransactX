@@ -157,7 +157,7 @@ CREATE TABLE post_err_table (id INT PRIMARY KEY);
 
     # TEST-RESTORE-10: Verify statement following deliberate error did NOT execute (post_err_table does NOT exist)
     $postErrTableExists = & psql -h $HostName -p $Port -U $User -d $errDb -tAc "SELECT 1 FROM information_schema.tables WHERE table_name='post_err_table';" 2>$null
-    $pass10 = ("$postErrTableExists".Trim() -ne "1")
+    $pass10 = ($LASTEXITCODE -eq 0) -and ("$postErrTableExists".Trim() -ne "1")
     Record-TestResult -TestID "TEST-RESTORE-10" -Description "Statements after failing SQL statement did not execute (ON_ERROR_STOP verified)" -Passed $pass10 -Details "post_err_table exists: $([string]::IsNullOrWhiteSpace($postErrTableExists) -eq $false)"
 
     # TEST-RESTORE-11: Failed restore returns non-zero exit code and never reports success

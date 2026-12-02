@@ -1,7 +1,4 @@
-import {
-  type ChaosFaultType,
-  SUPPORTED_CHAOS_TYPES,
-} from "./types";
+import { type ChaosFaultType, SUPPORTED_CHAOS_TYPES } from "./types";
 
 export { SUPPORTED_CHAOS_TYPES, type ChaosFaultType };
 
@@ -9,7 +6,7 @@ export function buildChaosPayload(
   scenarioId: string,
   targetId: string,
   faultType: ChaosFaultType,
-  options: { durationMs?: number; latencyMs?: number; dropRate?: number }
+  options: { durationMs?: number; latencyMs?: number; dropRate?: number },
 ): {
   scenarioId: string;
   targetId: string;

@@ -330,14 +330,14 @@ func BuildEnvironmentWithPool(ctx context.Context, cfg config.Config, db *pgxpoo
 	}
 
 	bridgedEvidence := investigator.BridgedEvidenceReader{
-		Source: &opsEvidenceSource{ops: operationsSvc},
+		Source: apihttp.NewEvidenceSource(operationsSvc),
 	}
 	investigatorDeps := investigator.ToolDependencies{
 		Evidence:  bridgedEvidence,
 		Runbooks:  corpusRepo,
-		Recovery:  &opsRecoveryReader{ops: operationsSvc},
-		Trace:     &opsTraceReader{traceStore: telemetry.NewTraceStore(db, logger)},
-		Analytics: &opsAnalyticsReader{repo: analyticsRepo},
+		Recovery:  apihttp.NewRecoveryReader(operationsSvc),
+		Trace:     apihttp.NewTraceReader(telemetry.NewTraceStore(db, logger)),
+		Analytics: apihttp.NewAnalyticsReader(analyticsRepo),
 	}
 	invCfg := optionalGemini(ctx, cfg, db, investigatorStore, logger)
 	investigatorSvc, err := investigator.NewService(invCfg, investigatorStore, investigatorDeps)

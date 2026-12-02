@@ -16,7 +16,7 @@ export const Label = forwardRef<HTMLLabelElement, LabelProps>(
         {required && <span className="text-[var(--status-danger-fg)] ml-1">*</span>}
       </label>
     );
-  }
+  },
 );
 
 Label.displayName = "Label";

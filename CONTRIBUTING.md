@@ -4,6 +4,19 @@ Start with the [local development guide](docs/runbooks/local-development.md),
 [architecture](docs/architecture.md) and [documentation index](docs/README.md).
 Use a branch based on the current stable release and keep changes reviewable.
 
+## Branch naming convention
+
+Use short kebab-case branch names scoped by change type:
+
+- `feat/<short-kebab-case-description>` — New features or vertical slices
+- `fix/<short-kebab-case-description>` — Bug or regression fixes
+- `refactor/<short-kebab-case-description>` — Code structure improvements without behavior changes
+- `docs/<short-kebab-case-description>` — Documentation, diagrams, or ADRs
+- `test/<short-kebab-case-description>` — Test suite or fixture additions
+- `chore/<short-kebab-case-description>` — Tooling, hygiene, or repository maintenance
+- `hotfix/<short-kebab-case-description>` — Urgent production fixes
+- `release/<version>` — Release candidate or production release branches
+
 ## Correctness and security
 
 - Represent money as integer paise. Preserve central payment authority,

@@ -1,9 +1,6 @@
 import React from "react";
 
-export function Table({
-  className = "",
-  ...props
-}: React.HTMLAttributes<HTMLTableElement>) {
+export function Table({ className = "", ...props }: React.HTMLAttributes<HTMLTableElement>) {
   return (
     <div className="relative w-full overflow-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
       <table className={`w-full caption-bottom text-sm ${className}`} {...props} />
@@ -27,12 +24,7 @@ export function TableBody({
   className = "",
   ...props
 }: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return (
-    <tbody
-      className={`[&_tr:last-child]:border-0 ${className}`}
-      {...props}
-    />
-  );
+  return <tbody className={`[&_tr:last-child]:border-0 ${className}`} {...props} />;
 }
 
 export function TableFooter({
@@ -47,10 +39,7 @@ export function TableFooter({
   );
 }
 
-export function TableRow({
-  className = "",
-  ...props
-}: React.HTMLAttributes<HTMLTableRowElement>) {
+export function TableRow({ className = "", ...props }: React.HTMLAttributes<HTMLTableRowElement>) {
   return (
     <tr
       className={`h-[52px] border-b border-[var(--border-hairline)] transition-colors hover:bg-[var(--table-row-hover)] data-[state=selected]:bg-[var(--bg-surface-raised)] ${className}`}
@@ -88,9 +77,6 @@ export function TableCaption({
   ...props
 }: React.HTMLAttributes<HTMLTableCaptionElement>) {
   return (
-    <caption
-      className={`mt-4 text-xs text-[var(--text-secondary)] ${className}`}
-      {...props}
-    />
+    <caption className={`mt-4 text-xs text-[var(--text-secondary)] ${className}`} {...props} />
   );
 }

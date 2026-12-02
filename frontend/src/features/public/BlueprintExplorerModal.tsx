@@ -42,12 +42,72 @@ export const BLUEPRINTS: BlueprintTab[] = [
       "Transactional outbox drives worklist projections, SSE live updates, and SHA-256 Merkle windows.",
     ],
     nodes: [
-      { id: "client", label: "Client / Offline IDB", sub: "UUIDv4 Intent", x: 30, y: 120, w: 145, h: 64, color: "#93b4ff", role: "Originates payment with idempotency key; zero automatic financial retries." },
-      { id: "api", label: "Go Switch API", sub: "Validation · RBAC", x: 245, y: 120, w: 155, h: 64, color: "#3b82f6", role: "Persists intent atomically before dispatching two-phase bank operations." },
-      { id: "bank-a", label: "Bank A Schema", sub: "bank_a Escrow", x: 485, y: 34, w: 155, h: 64, color: "#10b981", role: "Acquires isolated debit hold with bounded lease window." },
-      { id: "bank-b", label: "Bank B Schema", sub: "bank_b Credit", x: 485, y: 206, w: 155, h: 64, color: "#10b981", role: "Executes credit target leg behind isolated health & circuit breakers." },
-      { id: "pg", label: "PG Outbox + Worker", sub: "LeaseEpoch Fencing", x: 245, y: 245, w: 155, h: 64, color: "#8b5cf6", role: "Background recovery claims PENDING_RECONCILIATION safely via HeartbeatLease." },
-      { id: "merkle", label: "Merkle · Ops Console", sub: "Audit & Evidence", x: 705, y: 120, w: 155, h: 64, color: "#f59e0b", role: "Commits bucket digests (merkle-v1) and streams forensic timelines." },
+      {
+        id: "client",
+        label: "Client / Offline IDB",
+        sub: "UUIDv4 Intent",
+        x: 30,
+        y: 120,
+        w: 145,
+        h: 64,
+        color: "#93b4ff",
+        role: "Originates payment with idempotency key; zero automatic financial retries.",
+      },
+      {
+        id: "api",
+        label: "Go Switch API",
+        sub: "Validation · RBAC",
+        x: 245,
+        y: 120,
+        w: 155,
+        h: 64,
+        color: "#3b82f6",
+        role: "Persists intent atomically before dispatching two-phase bank operations.",
+      },
+      {
+        id: "bank-a",
+        label: "Bank A Schema",
+        sub: "bank_a Escrow",
+        x: 485,
+        y: 34,
+        w: 155,
+        h: 64,
+        color: "#10b981",
+        role: "Acquires isolated debit hold with bounded lease window.",
+      },
+      {
+        id: "bank-b",
+        label: "Bank B Schema",
+        sub: "bank_b Credit",
+        x: 485,
+        y: 206,
+        w: 155,
+        h: 64,
+        color: "#10b981",
+        role: "Executes credit target leg behind isolated health & circuit breakers.",
+      },
+      {
+        id: "pg",
+        label: "PG Outbox + Worker",
+        sub: "LeaseEpoch Fencing",
+        x: 245,
+        y: 245,
+        w: 155,
+        h: 64,
+        color: "#8b5cf6",
+        role: "Background recovery claims PENDING_RECONCILIATION safely via HeartbeatLease.",
+      },
+      {
+        id: "merkle",
+        label: "Merkle · Ops Console",
+        sub: "Audit & Evidence",
+        x: 705,
+        y: 120,
+        w: 155,
+        h: 64,
+        color: "#f59e0b",
+        role: "Commits bucket digests (merkle-v1) and streams forensic timelines.",
+      },
     ],
     edges: [
       { from: "client", to: "api", label: "Idempotent POST", color: "#3b82f6" },
@@ -71,11 +131,61 @@ export const BLUEPRINTS: BlueprintTab[] = [
       "Queries target the original operation reference before compensating or completing.",
     ],
     nodes: [
-      { id: "timeout", label: "Wire Timeout / 504", sub: "Unknown Outcome", x: 35, y: 120, w: 155, h: 64, color: "#ef4444", role: "Dropped reply leaves central switch uncertain while Bank B may have settled." },
-      { id: "reconcile", label: "PENDING_RECON", sub: "Safe Quarantine", x: 255, y: 120, w: 160, h: 64, color: "#f59e0b", role: "Suspends finality until participant status can be proved." },
-      { id: "lease", label: "Worker LeaseEpoch", sub: "Fenced Claim", x: 475, y: 40, w: 155, h: 64, color: "#8b5cf6", role: "Only one lease holder probes the original idempotent transfer." },
-      { id: "probe", label: "Bank Status Probe", sub: "Lookup Original ID", x: 475, y: 210, w: 155, h: 64, color: "#3b82f6", role: "Retrieves authoritative bank observation rather than retrying a debit." },
-      { id: "settled", label: "Converged Finality", sub: "Completed / Reversed", x: 700, y: 120, w: 155, h: 64, color: "#10b981", role: "Commits evidence trail and cites timestamps inside Payment Journey." },
+      {
+        id: "timeout",
+        label: "Wire Timeout / 504",
+        sub: "Unknown Outcome",
+        x: 35,
+        y: 120,
+        w: 155,
+        h: 64,
+        color: "#ef4444",
+        role: "Dropped reply leaves central switch uncertain while Bank B may have settled.",
+      },
+      {
+        id: "reconcile",
+        label: "PENDING_RECON",
+        sub: "Safe Quarantine",
+        x: 255,
+        y: 120,
+        w: 160,
+        h: 64,
+        color: "#f59e0b",
+        role: "Suspends finality until participant status can be proved.",
+      },
+      {
+        id: "lease",
+        label: "Worker LeaseEpoch",
+        sub: "Fenced Claim",
+        x: 475,
+        y: 40,
+        w: 155,
+        h: 64,
+        color: "#8b5cf6",
+        role: "Only one lease holder probes the original idempotent transfer.",
+      },
+      {
+        id: "probe",
+        label: "Bank Status Probe",
+        sub: "Lookup Original ID",
+        x: 475,
+        y: 210,
+        w: 155,
+        h: 64,
+        color: "#3b82f6",
+        role: "Retrieves authoritative bank observation rather than retrying a debit.",
+      },
+      {
+        id: "settled",
+        label: "Converged Finality",
+        sub: "Completed / Reversed",
+        x: 700,
+        y: 120,
+        w: 155,
+        h: 64,
+        color: "#10b981",
+        role: "Commits evidence trail and cites timestamps inside Payment Journey.",
+      },
     ],
     edges: [
       { from: "timeout", to: "reconcile", label: "Never Assume Fail", color: "#ef4444" },
@@ -97,10 +207,50 @@ export const BLUEPRINTS: BlueprintTab[] = [
       "Inspecting discrepancies walks O(log N) Merkle buckets rather than brute-forcing ledger tables.",
     ],
     nodes: [
-      { id: "entries", label: "Ledger Postings", sub: "Integer Paise", x: 45, y: 120, w: 155, h: 64, color: "#3b82f6", role: "Immutable double-entry postings stored per sovereign participant." },
-      { id: "sqlsum", label: "SQL Conservation", sub: "DEBIT == CREDIT", x: 265, y: 42, w: 160, h: 64, color: "#10b981", role: "Global balance invariant invariant scan verifies zero drift." },
-      { id: "buckets", label: "Merkle Bucketizer", sub: "SHA256 TXNODE|v1|", x: 265, y: 204, w: 160, h: 64, color: "#8b5cf6", role: "Deterministic time-bucket binary hash commitments." },
-      { id: "proof", label: "Inclusion Verifier", sub: "O(log N) Proof", x: 540, y: 120, w: 165, h: 64, color: "#f59e0b", role: "Reconstructs root digest from leaf hash + sibling inclusion path." },
+      {
+        id: "entries",
+        label: "Ledger Postings",
+        sub: "Integer Paise",
+        x: 45,
+        y: 120,
+        w: 155,
+        h: 64,
+        color: "#3b82f6",
+        role: "Immutable double-entry postings stored per sovereign participant.",
+      },
+      {
+        id: "sqlsum",
+        label: "SQL Conservation",
+        sub: "DEBIT == CREDIT",
+        x: 265,
+        y: 42,
+        w: 160,
+        h: 64,
+        color: "#10b981",
+        role: "Global balance invariant invariant scan verifies zero drift.",
+      },
+      {
+        id: "buckets",
+        label: "Merkle Bucketizer",
+        sub: "SHA256 TXNODE|v1|",
+        x: 265,
+        y: 204,
+        w: 160,
+        h: 64,
+        color: "#8b5cf6",
+        role: "Deterministic time-bucket binary hash commitments.",
+      },
+      {
+        id: "proof",
+        label: "Inclusion Verifier",
+        sub: "O(log N) Proof",
+        x: 540,
+        y: 120,
+        w: 165,
+        h: 64,
+        color: "#f59e0b",
+        role: "Reconstructs root digest from leaf hash + sibling inclusion path.",
+      },
     ],
     edges: [
       { from: "entries", to: "sqlsum", label: "Audit SUM", color: "#10b981" },
@@ -149,7 +299,10 @@ function BlueprintCanvasSvg({
       <rect width="890" height="330" fill="var(--blueprint-bg)" rx="12" />
       <rect width="890" height="330" fill="url(#bp-dots)" rx="12" />
 
-      <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`} style={{ transformOrigin: "445px 165px" }}>
+      <g
+        transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}
+        style={{ transformOrigin: "445px 165px" }}
+      >
         {/* Edges */}
         {blueprint.edges.map((edge, idx) => {
           const from = nodeMap.get(edge.from);
@@ -164,7 +317,10 @@ function BlueprintCanvasSvg({
           const connected = !focusId || edge.from === focusId || edge.to === focusId;
 
           return (
-            <g key={`${edge.from}-${edge.to}`} style={{ opacity: connected ? 1 : 0.25, transition: "opacity 180ms" }}>
+            <g
+              key={`${edge.from}-${edge.to}`}
+              style={{ opacity: connected ? 1 : 0.25, transition: "opacity 180ms" }}
+            >
               <path
                 d={`M ${x1} ${y1} Q ${mx} ${my} ${x2} ${y2}`}
                 fill="none"
@@ -209,9 +365,14 @@ function BlueprintCanvasSvg({
         {/* Nodes */}
         {blueprint.nodes.map((node) => {
           const active = node.id === selectedNode || node.id === hoveredNode;
-          const dimmed = focusId !== null && !active && !blueprint.edges.some(
-            (e) => (e.from === focusId && e.to === node.id) || (e.to === focusId && e.from === node.id)
-          );
+          const dimmed =
+            focusId !== null &&
+            !active &&
+            !blueprint.edges.some(
+              (e) =>
+                (e.from === focusId && e.to === node.id) ||
+                (e.to === focusId && e.from === node.id),
+            );
 
           return (
             <g
@@ -242,13 +403,7 @@ function BlueprintCanvasSvg({
               >
                 {node.label}
               </text>
-              <text
-                x="14"
-                y="45"
-                className="font-mono"
-                fontSize="9.5"
-                fill="var(--text-tertiary)"
-              >
+              <text x="14" y="45" className="font-mono" fontSize="9.5" fill="var(--text-tertiary)">
                 {node.sub}
               </text>
             </g>
@@ -300,7 +455,7 @@ export function BlueprintExplorerSection() {
           const container = modalContainerRef.current;
           if (!container) return;
           const focusables = Array.from(
-            container.querySelectorAll<HTMLElement>(focusableSelector)
+            container.querySelectorAll<HTMLElement>(focusableSelector),
           ).filter((el) => el.getClientRects().length > 0);
           if (focusables.length === 0) {
             e.preventDefault();
@@ -350,7 +505,8 @@ export function BlueprintExplorerSection() {
             <span>Interactive Architecture Blueprint</span>
           </div>
           <h3 className="font-display text-xl font-bold tracking-tight text-[var(--text-primary)] m-0">
-            {blueprint.label} — {blueprint.componentsCount} components · {blueprint.edgesCount} edges
+            {blueprint.label} — {blueprint.componentsCount} components · {blueprint.edgesCount}{" "}
+            edges
           </h3>
           <p className="text-xs text-[var(--text-secondary)] m-0">{blueprint.subtitle}</p>
         </div>
@@ -386,7 +542,11 @@ export function BlueprintExplorerSection() {
             }}
             className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-raised)] px-2.5 py-1.5 text-[11px] font-mono font-medium text-[var(--text-primary)] cursor-pointer hover:border-[var(--border-active)]"
           >
-            {live ? <Pause className="w-3 h-3 text-[var(--blueprint-emerald,#10b981)]" /> : <Play className="w-3 h-3" />}
+            {live ? (
+              <Pause className="w-3 h-3 text-[var(--blueprint-emerald,#10b981)]" />
+            ) : (
+              <Play className="w-3 h-3" />
+            )}
             <span>{live ? "Live Packets" : "Static"}</span>
           </button>
 
@@ -453,18 +613,21 @@ export function BlueprintExplorerSection() {
       {modalOpen &&
         typeof document !== "undefined" &&
         createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Expanded system architecture blueprint explorer"
-            className="fixed inset-0 z-50 flex flex-col bg-[#060911]/85 p-4 sm:p-6 backdrop-blur-md"
-            onClick={() => setModalOpen(false)}
-          >
+          <div className="fixed inset-0 z-50 flex flex-col bg-[#060911]/85 p-4 sm:p-6 backdrop-blur-md">
+            <button
+              type="button"
+              aria-label="Dismiss expanded explorer"
+              tabIndex={-1}
+              className="fixed inset-0 border-0 bg-transparent p-0 cursor-default"
+              onClick={() => setModalOpen(false)}
+            />
             <div
               ref={modalContainerRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Expanded system architecture blueprint explorer"
               tabIndex={-1}
-              className="mx-auto flex w-full max-w-6xl flex-1 flex-col rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--shadow-modal)] overflow-hidden focus:outline-none"
-              onClick={(e) => e.stopPropagation()}
+              className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--shadow-modal)] overflow-hidden focus:outline-none"
             >
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3">
                 <div className="flex items-center gap-3">
@@ -537,13 +700,25 @@ export function BlueprintExplorerSection() {
                   <span className="text-[var(--text-secondary)]">{inspectedNode.role}</span>
                 </span>
                 <div className="flex gap-1.5">
-                  <button type="button" onClick={() => setPan((p) => ({ ...p, x: p.x - 30 }))} className="px-2 py-0.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] cursor-pointer">←</button>
-                  <button type="button" onClick={() => setPan((p) => ({ ...p, x: p.x + 30 }))} className="px-2 py-0.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] cursor-pointer">→</button>
+                  <button
+                    type="button"
+                    onClick={() => setPan((p) => ({ ...p, x: p.x - 30 }))}
+                    className="px-2 py-0.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] cursor-pointer"
+                  >
+                    ←
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPan((p) => ({ ...p, x: p.x + 30 }))}
+                    className="px-2 py-0.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] cursor-pointer"
+                  >
+                    →
+                  </button>
                 </div>
               </div>
             </div>
           </div>,
-          document.body
+          document.body,
         )}
     </div>
   );

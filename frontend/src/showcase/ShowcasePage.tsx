@@ -6,12 +6,14 @@ import { showcaseLibrary, scenarioTime } from "./catalogue";
 import "./showcase.css";
 
 const ShowcasePlayground = lazy(() =>
-  import("./ShowcasePlayground").then((module) => ({ default: module.ShowcasePlayground }))
+  import("./ShowcasePlayground").then((module) => ({ default: module.ShowcasePlayground })),
 );
 
 export function ShowcasePage() {
   // Enter a fresh illustrative context; never inherit live IDs from a URL.
-  useEffect(() => { window.history.replaceState({}, "", "/showcase"); }, []);
+  useEffect(() => {
+    window.history.replaceState({}, "", "/showcase");
+  }, []);
   const [storyIndex, setStoryIndex] = useState(0);
   const [recordIndex, setRecordIndex] = useState(0);
   const [page, setPage] = useState(0);
@@ -33,11 +35,16 @@ export function ShowcasePage() {
   return (
     <div className="public-site showcase-site">
       <ScrollProgressBar />
-      <a className="skip-link" href="#main">Skip to content</a>
+      <a className="skip-link" href="#main">
+        Skip to content
+      </a>
       <PublicHeader />
       <div className="showcase-source">
         <div className="public-container">
-          <strong><Icon name="activity" />Illustrative scenario — not the live network</strong>
+          <strong>
+            <Icon name="activity" />
+            Illustrative scenario — not the live network
+          </strong>
           <span>Fixed scenario date: {showcaseLibrary.scenarioDate} · UTC</span>
         </div>
       </div>
@@ -49,7 +56,9 @@ export function ShowcasePage() {
         />
         <div className="showcase-intro">
           <p>192 synthetic records · Read-only examples · No account required</p>
-          <a className="text-link" href="/demo">Open the live demo <Icon name="arrow" /></a>
+          <a className="text-link" href="/demo">
+            Open the live demo <Icon name="arrow" />
+          </a>
         </div>
         <div className="showcase-layout">
           <nav className="showcase-stories" aria-label="Illustrative stories">
@@ -95,7 +104,8 @@ export function ShowcasePage() {
                 {payment.destinationBankName}
               </p>
               <p className="showcase-record-time">
-                Scenario payment created at {scenarioTime(payment.createdAt)} UTC · {showcaseLibrary.scenarioDate}
+                Scenario payment created at {scenarioTime(payment.createdAt)} UTC ·{" "}
+                {showcaseLibrary.scenarioDate}
               </p>
             </section>
             <section className="showcase-evidence" aria-labelledby="example-evidence-title">
@@ -129,7 +139,9 @@ export function ShowcasePage() {
                   <a
                     key={event.id}
                     href={`#example-evidence-${index + 1}`}
-                    onClick={() => document.getElementById(`example-evidence-${index + 1}`)?.focus()}
+                    onClick={() =>
+                      document.getElementById(`example-evidence-${index + 1}`)?.focus()
+                    }
                   >
                     {event.source} [{index + 1}]
                   </a>
@@ -145,11 +157,20 @@ export function ShowcasePage() {
                 <span>Page {page + 1} of 3</span>
               </div>
               <p>
-                Amounts and timestamps vary deterministically; the explanatory sequence is shared. These records never enter live metrics or model calibration.
+                Amounts and timestamps vary deterministically; the explanatory sequence is shared.
+                These records never enter live metrics or model calibration.
               </p>
-              <div className="showcase-record-scroll" role="region" aria-label="Example record table" tabIndex={0}>
+              <section
+                className="showcase-record-scroll"
+                aria-label="Example record table"
+                // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard focus required for horizontally scrollable scenario record table
+                tabIndex={0}
+              >
                 <table>
-                  <caption>Illustrative records for {story.title}; all times UTC on {showcaseLibrary.scenarioDate}</caption>
+                  <caption>
+                    Illustrative records for {story.title}; all times UTC on{" "}
+                    {showcaseLibrary.scenarioDate}
+                  </caption>
                   <thead>
                     <tr>
                       <th scope="col">Example</th>
@@ -162,7 +183,10 @@ export function ShowcasePage() {
                     {records.map((item, index) => {
                       const absolute = page * pageSize + index;
                       return (
-                        <tr key={item.payment.id} className={recordIndex === absolute ? "is-selected" : ""}>
+                        <tr
+                          key={item.payment.id}
+                          className={recordIndex === absolute ? "is-selected" : ""}
+                        >
                           <td>
                             <button
                               type="button"
@@ -177,15 +201,23 @@ export function ShowcasePage() {
                               <Icon name="arrow" size={14} />
                             </button>
                           </td>
-                          <td><time dateTime={item.payment.createdAt}>{scenarioTime(item.payment.createdAt)}</time></td>
-                          <td><Amount paise={item.payment.amountPaise} /></td>
-                          <td><code>{item.payment.state}</code></td>
+                          <td>
+                            <time dateTime={item.payment.createdAt}>
+                              {scenarioTime(item.payment.createdAt)}
+                            </time>
+                          </td>
+                          <td>
+                            <Amount paise={item.payment.amountPaise} />
+                          </td>
+                          <td>
+                            <code>{item.payment.state}</code>
+                          </td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
-              </div>
+              </section>
               <div className="showcase-pagination">
                 <button
                   type="button"
@@ -208,14 +240,28 @@ export function ShowcasePage() {
           </div>
         </div>
 
-        <Suspense fallback={<div className="mt-10 rounded-2xl border border-[var(--border-hairline)] p-6 text-xs text-[var(--text-secondary)]">Loading interactive playground…</div>}>
+        <Suspense
+          fallback={
+            <div className="mt-10 rounded-2xl border border-[var(--border-hairline)] p-6 text-xs text-[var(--text-secondary)]">
+              Loading interactive playground…
+            </div>
+          }
+        >
           <ShowcasePlayground />
         </Suspense>
 
         <footer className="showcase-footer">
-          <p>Scenario library v{showcaseLibrary.schemaVersion} · Source: illustrative · Fixed {showcaseLibrary.scenarioDate}</p>
-          <p>These stories demonstrate UI and domain concepts. They are not crash-test results, cryptographic proofs, live observations or provider evaluations.</p>
-          <a className="text-link" href="/demo">Continue in the authenticated demo <Icon name="arrow" /></a>
+          <p>
+            Scenario library v{showcaseLibrary.schemaVersion} · Source: illustrative · Fixed{" "}
+            {showcaseLibrary.scenarioDate}
+          </p>
+          <p>
+            These stories demonstrate UI and domain concepts. They are not crash-test results,
+            cryptographic proofs, live observations or provider evaluations.
+          </p>
+          <a className="text-link" href="/demo">
+            Continue in the authenticated demo <Icon name="arrow" />
+          </a>
         </footer>
       </main>
     </div>

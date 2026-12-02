@@ -45,8 +45,8 @@ export function MagneticButton({
     variant === "primary"
       ? "bg-[var(--action-primary-bg)] !text-[var(--action-primary-fg)] shadow-[var(--shadow-subtle)] hover:shadow-[var(--shadow-raised)]"
       : variant === "secondary"
-      ? "border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-active)] hover:bg-[var(--bg-surface-raised)]"
-      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-raised)]/60";
+        ? "border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-active)] hover:bg-[var(--bg-surface-raised)]"
+        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-raised)]/60";
 
   const sharedClass = `tx-shine-btn group/mag relative inline-flex items-center justify-center gap-2 rounded-lg px-5 py-3 text-sm font-semibold no-underline overflow-hidden transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] ${
     disabled ? "opacity-50 pointer-events-none" : "cursor-pointer"

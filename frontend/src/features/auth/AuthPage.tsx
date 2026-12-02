@@ -7,12 +7,7 @@ import { PublicHeader } from "../public/PublicHeader";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
-import {
-  SpotlightCard,
-  DotSentinel,
-  ScrambleText,
-  useAudioEngine,
-} from "../../components/effects";
+import { SpotlightCard, DotSentinel, ScrambleText, useAudioEngine } from "../../components/effects";
 import { Eye, EyeOff, ArrowRight, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 
@@ -42,7 +37,9 @@ export function AuthPage({
     } catch {
       play("error");
       setGoogleBusy(false);
-      setGoogleError("Secure sign-in could not start. Allow this tab's session storage or use a shared demo.");
+      setGoogleError(
+        "Secure sign-in could not start. Allow this tab's session storage or use a shared demo.",
+      );
     }
   }
 
@@ -53,7 +50,9 @@ export function AuthPage({
       .then(setOptions)
       .catch((failure) => {
         if (!controller.signal.aborted) {
-          setOptionsError(failure instanceof Error ? failure.message : "Sign-in options are unavailable.");
+          setOptionsError(
+            failure instanceof Error ? failure.message : "Sign-in options are unavailable.",
+          );
         }
       });
     return () => controller.abort();
@@ -63,7 +62,10 @@ export function AuthPage({
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] antialiased transition-colors relative">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-80 tx-aurora-horizon" aria-hidden="true" />
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 h-80 tx-aurora-horizon"
+        aria-hidden="true"
+      />
       <PublicHeader />
 
       <main className="relative z-10 flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex items-center justify-center">
@@ -79,7 +81,8 @@ export function AuthPage({
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 opacity-35"
               style={{
-                backgroundImage: "radial-gradient(circle at 1px 1px, rgba(147, 180, 255, 0.28) 1px, transparent 0)",
+                backgroundImage:
+                  "radial-gradient(circle at 1px 1px, rgba(147, 180, 255, 0.28) 1px, transparent 0)",
                 backgroundSize: "22px 22px",
               }}
             />
@@ -97,11 +100,13 @@ export function AuthPage({
                   Clear at every step
                 </p>
                 <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight !text-white leading-tight m-0">
-                  Your payments.<br />
+                  Your payments.
+                  <br />
                   <span className="!text-[#94a3b8]">The complete picture.</span>
                 </h2>
                 <p className="text-xs !text-[#cbd5e1] leading-relaxed pt-1 m-0">
-                  See what happened, what is known, and what needs another look. Balances are derived from double-entry ledger entries and verifiable transaction evidence.
+                  See what happened, what is known, and what needs another look. Balances are
+                  derived from double-entry ledger entries and verifiable transaction evidence.
                 </p>
               </div>
 
@@ -118,7 +123,8 @@ export function AuthPage({
                     <DotSentinel state="idle" />
                   </div>
                   <p className="!text-[#cbd5e1] leading-relaxed m-0">
-                    A bank timeout is never treated as proof of failure. Central outcomes and participant bank observations stay distinct.
+                    A bank timeout is never treated as proof of failure. Central outcomes and
+                    participant bank observations stay distinct.
                   </p>
                 </div>
               </SpotlightCard>
@@ -150,7 +156,10 @@ export function AuthPage({
           </section>
 
           {/* Right Authentication Form Panel (lg:col-span-7) */}
-          <section className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center space-y-6 bg-[var(--bg-surface)]" aria-label="Account access">
+          <section
+            className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center space-y-6 bg-[var(--bg-surface)]"
+            aria-label="Account access"
+          >
             <div className="space-y-6 max-w-md mx-auto w-full">
               <div className="auth-form-context flex items-center justify-between pb-2 border-b border-[var(--border-hairline)] text-xs">
                 <span className="px-2.5 py-0.5 rounded-full font-mono text-[11px] font-semibold bg-[var(--bg-surface-raised)] text-[var(--text-secondary)] border border-[var(--border-hairline)]">
@@ -240,10 +249,22 @@ export function AuthPage({
                       disabled={googleBusy}
                     >
                       <svg className="w-4 h-4" viewBox="0 0 24 24">
-                        <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
-                        <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853" />
-                        <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" fill="#FBBC05" />
-                        <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" fill="#EA4335" />
+                        <path
+                          d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                          fill="#4285F4"
+                        />
+                        <path
+                          d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                          fill="#34A853"
+                        />
+                        <path
+                          d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                          fill="#FBBC05"
+                        />
+                        <path
+                          d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                          fill="#EA4335"
+                        />
                       </svg>
                       <span>{googleBusy ? "Opening Google…" : "Continue with Google"}</span>
                     </Button>
@@ -253,12 +274,16 @@ export function AuthPage({
                   </div>
                 ) : (
                   <p className="text-xs text-[var(--text-secondary)]">
-                    Google sign-in is not configured for this build. Password sign-in and shared demos remain available.
+                    Google sign-in is not configured for this build. Password sign-in and shared
+                    demos remain available.
                   </p>
                 )}
 
                 {googleError && (
-                  <div role="alert" className="p-3 rounded-lg bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-xs text-[var(--status-danger-fg)] text-left flex items-start gap-2">
+                  <div
+                    role="alert"
+                    className="p-3 rounded-lg bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-xs text-[var(--status-danger-fg)] text-left flex items-start gap-2"
+                  >
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{googleError}</span>
                   </div>
@@ -266,7 +291,10 @@ export function AuthPage({
               </div>
 
               {optionsError && (
-                <p className="auth-options-error text-xs font-mono text-[var(--status-warning-fg)] p-2.5 rounded bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)]" role="status">
+                <p
+                  className="auth-options-error text-xs font-mono text-[var(--status-warning-fg)] p-2.5 rounded bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)]"
+                  role="status"
+                >
                   {optionsError} Password sign-in can still be attempted.
                 </p>
               )}
@@ -274,7 +302,10 @@ export function AuthPage({
 
             <p className="auth-legal text-center text-xs text-[var(--text-secondary)] pt-4 border-t border-[var(--border-hairline)] max-w-md mx-auto w-full">
               Use synthetic information only. Shared demo activity is visible to other visitors.{" "}
-              <a href="/privacy" className="text-[var(--accent-strong)] hover:underline font-medium">
+              <a
+                href="/privacy"
+                className="text-[var(--accent-strong)] hover:underline font-medium"
+              >
                 Privacy & demo data
               </a>
             </p>
@@ -362,7 +393,11 @@ function LoginForm({ onAuthenticated }: { onAuthenticated: (token: string) => vo
               setShowPassword((v) => !v);
             }}
           >
-            {showPassword ? <EyeOff className="w-3.5 h-3.5" aria-hidden="true" /> : <Eye className="w-3.5 h-3.5" aria-hidden="true" />}
+            {showPassword ? (
+              <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
             <span>{showPassword ? "Hide password" : "Show password"}</span>
           </button>
         </div>
@@ -446,7 +481,9 @@ function RegisterForm({ onAuthenticated }: { onAuthenticated: (token: string) =>
       play("error");
       setShakeTick((s) => s + 1);
       if (registeredRef.current) {
-        setError("Account created successfully. Automatic sign-in failed; please click sign in to proceed.");
+        setError(
+          "Account created successfully. Automatic sign-in failed; please click sign in to proceed.",
+        );
       } else {
         setError(caught instanceof Error ? caught.message : "We couldn't create your account.");
       }

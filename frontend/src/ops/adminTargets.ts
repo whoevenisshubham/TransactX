@@ -1,7 +1,7 @@
 import type { CircuitTargetSnapshot } from "../types";
 
 export function deriveOperationalTargets(
-  circuitMap: Record<string, CircuitTargetSnapshot> | null | undefined
+  circuitMap: Record<string, CircuitTargetSnapshot> | null | undefined,
 ): string[] {
   if (!circuitMap || typeof circuitMap !== "object") return [];
   const targets = new Set<string>();
@@ -14,4 +14,3 @@ export function deriveOperationalTargets(
   }
   return Array.from(targets).sort();
 }
-

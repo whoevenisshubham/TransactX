@@ -40,8 +40,7 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div
-      role="region"
+    <section
       aria-label="Empty state"
       className={`flex flex-col items-center justify-center p-12 text-center rounded-xl border border-dashed border-[var(--border-hairline)] bg-[var(--bg-surface-raised)]/30 ${className}`}
     >
@@ -55,7 +54,7 @@ export function EmptyState({
           {actionLabel}
         </Button>
       )}
-    </div>
+    </section>
   );
 }
 

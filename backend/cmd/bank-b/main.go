@@ -36,7 +36,11 @@ func main() {
 		defer telShutdown(context.Background())
 	}
 
-	bankHandler := bankservice.Handler(bankservice.NewParticipantService(db, "BANK-B", "bank_b"))
+	service := bankservice.NewParticipantService(db, "BANK-B", "bank_b")
+	if token := env("BANK_B_SERVICE_TOKEN", os.Getenv("TX_BANK_B_SERVICE_TOKEN")); token != "" {
+		service.SetServiceToken(token)
+	}
+	bankHandler := bankservice.Handler(service)
 	if telProvider != nil {
 		bankHandler = telemetry.HTTPMiddleware(telProvider.Tracer(), telProvider.Metrics())(bankHandler)
 	}

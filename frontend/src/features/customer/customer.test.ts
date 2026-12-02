@@ -61,9 +61,6 @@ describe("Customer Financial Invariants & Domain Rules", () => {
 
   it("verifies idempotency keys are non-empty UUIDs", () => {
     const key = crypto.randomUUID();
-    assert.match(
-      key,
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-    );
+    assert.match(key, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
   });
 });

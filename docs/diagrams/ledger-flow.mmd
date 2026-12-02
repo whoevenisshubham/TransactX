@@ -1,6 +1,30 @@
-flowchart LR
-    Payment["Payment Intent<br/>(amount_paise: int64)"] --> Debit["Debit Entry<br/>(Sender Account, -amount_paise)"]
-    Payment --> Credit["Credit Entry<br/>(Recipient Account, +amount_paise)"]
-    Debit --> Invariant["Ledger Invariant:<br/>SUM(debits) == SUM(credits)"]
-    Credit --> Invariant
-    Invariant --> Integrity["Integrity Check &<br/>Merkle Bucket Commitment"]
+flowchart TB
+    subgraph Central["Central Authority (public schema — PostgreSQL)"]
+        Intent["payments row<br/>(amount_paise BIGINT > 0, currency='INR')"]
+        Tx["ledger_transactions row<br/>(1 per settled payment)"]
+        Debit["ledger_entries: DEBIT<br/>(sender central account, -amount_paise)"]
+        Credit["ledger_entries: CREDIT<br/>(recipient central account, +amount_paise)"]
+        Inv["Invariant Check:<br/>SUM(debits) == SUM(credits) AND debit == credit > 0"]
+        Intent --> Tx
+        Tx --> Debit & Credit
+        Debit & Credit --> Inv
+    end
+
+    subgraph Participants["Independent Bank Authorities (bank_a / bank_b schemas)"]
+        OpA["bank_a.operations<br/>HOLD -> CONFIRM_HOLD (deterministic op_id)"]
+        LedA["bank_a.ledger_entries<br/>(sender participant debit)"]
+        OpB["bank_b.operations<br/>PROVISIONAL_CREDIT -> FINALIZE_CREDIT"]
+        LedB["bank_b.ledger_entries<br/>(recipient participant credit)"]
+        OpA --> LedA
+        OpB --> LedB
+    end
+
+    subgraph Verification["Reconciliation & Merkle Commitments"]
+        Canon["Canonical Stream (TXCANON|v1)"]
+        Merkle["merkle_commitments<br/>(canonical:<bank> vs participant:<bank>)"]
+        Proof["Integrity & Inclusion Proof<br/>(detects missing, extra, or field mismatch)"]
+        Canon --> Merkle --> Proof
+    end
+
+    Inv --> Canon
+    LedA & LedB --> Canon

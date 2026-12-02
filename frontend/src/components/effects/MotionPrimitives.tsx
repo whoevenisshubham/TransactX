@@ -125,24 +125,28 @@ export function AnimatedCounter({
   const reduce = useReducedMotion();
   const ref = useRef<HTMLSpanElement | null>(null);
   const [display, setDisplay] = useState<number>(reduce ? value : 0);
+  const displayRef = useRef<number>(reduce ? value : 0);
   const hasAnimated = useRef(false);
 
   useEffect(() => {
+    displayRef.current = display;
+  }, [display]);
+
+  useEffect(() => {
     if (reduce) {
-      setDisplay(value);
       return;
     }
 
     const node = ref.current;
     if (!node || typeof IntersectionObserver === "undefined") {
-      setDisplay(value);
-      return;
+      const raf = requestAnimationFrame(() => setDisplay(value));
+      return () => cancelAnimationFrame(raf);
     }
 
     let rafId = 0;
     const run = () => {
       const start = performance.now();
-      const from = hasAnimated.current ? display : 0;
+      const from = hasAnimated.current ? displayRef.current : 0;
       hasAnimated.current = true;
       const tick = (now: number) => {
         const progress = Math.min(1, (now - start) / durationMs);
@@ -160,7 +164,7 @@ export function AnimatedCounter({
           run();
         }
       },
-      { threshold: 0.2 }
+      { threshold: 0.2 },
     );
     observer.observe(node);
 
@@ -170,13 +174,14 @@ export function AnimatedCounter({
     };
   }, [value, reduce, durationMs]);
 
+  const shownValue = reduce ? value : display;
   const formatted =
     decimals > 0
-      ? display.toLocaleString("en-IN", {
+      ? shownValue.toLocaleString("en-IN", {
           minimumFractionDigits: decimals,
           maximumFractionDigits: decimals,
         })
-      : Math.round(display).toLocaleString("en-IN");
+      : Math.round(shownValue).toLocaleString("en-IN");
 
   return (
     <span ref={ref} className={`tabular-nums ${className}`}>
@@ -228,18 +233,20 @@ export function ScrambleText({
     }, 28);
   };
 
-  useEffect(() => {
+  const [prevText, setPrevText] = useState(text);
+  if (text !== prevText) {
+    setPrevText(text);
     setRendered(text);
+  }
+
+  useEffect(() => {
     return () => {
       if (timerRef.current) window.clearInterval(timerRef.current);
     };
-  }, [text]);
+  }, []);
 
   return (
-    <span
-      className={className}
-      onMouseEnter={scrambleOnHover ? trigger : undefined}
-    >
+    <span className={className} onMouseEnter={scrambleOnHover ? trigger : undefined}>
       {rendered}
     </span>
   );
@@ -306,13 +313,7 @@ const SENTINEL_PATTERNS: Record<SentinelState, number[][]> = {
   ],
 };
 
-export function DotSentinel({
-  state = "idle",
-  label,
-}: {
-  state?: SentinelState;
-  label?: string;
-}) {
+export function DotSentinel({ state = "idle", label }: { state?: SentinelState; label?: string }) {
   const reduce = useReducedMotion();
   const [tick, setTick] = useState(0);
 
@@ -327,10 +328,10 @@ export function DotSentinel({
     state === "success"
       ? "var(--status-success-fg)"
       : state === "warning"
-      ? "var(--status-warning-fg)"
-      : state === "error"
-      ? "var(--status-danger-fg)"
-      : "var(--action-accent-bg)";
+        ? "var(--status-warning-fg)"
+        : state === "error"
+          ? "var(--status-danger-fg)"
+          : "var(--action-accent-bg)";
 
   return (
     <span
@@ -352,7 +353,7 @@ export function DotSentinel({
               }}
             />
           );
-        })
+        }),
       )}
     </span>
   );
@@ -364,7 +365,7 @@ export function emitCelebrationBurst(origin?: { x?: number; y?: number }) {
   window.dispatchEvent(
     new CustomEvent("transactx:celebrate", {
       detail: origin ?? {},
-    })
+    }),
   );
 }
 
@@ -446,11 +447,7 @@ export function CelebrationOverlay() {
   }, []);
 
   return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      className="fixed inset-0 z-50 pointer-events-none"
-    />
+    <canvas ref={canvasRef} aria-hidden="true" className="fixed inset-0 z-50 pointer-events-none" />
   );
 }
 

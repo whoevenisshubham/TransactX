@@ -1,7 +1,17 @@
 flowchart LR
-    API["Go API & Worker"] -->|Outbox Events| Outbox[(outbox_events)]
-    Outbox -->|Projector| Worklist[(worklist_projection)]
-    API -->|SSE /api/v1/ops/stream| Console["Operations Console"]
-    API -->|Health Samples| Health[(health_samples)]
-    Health -->|Scoring| Router["Route & Circuit Breaker"]
-    API -->|Traces| OTel["OpenTelemetry Spans"]
+    subgraph Producers["Authoritative Mutations & Telemetry"]
+        Pay["payments / recovery_jobs<br/>DB Triggers (trg_*_outbox)"]
+        Health["health.Service<br/>15m / 500-sample rolling scores"]
+        Trace["telemetry.BoundedPostgresExporter<br/>Redacted OpenTelemetry spans"]
+    end
+
+    Pay -->|"atomic insert"| Outbox[("outbox_events &<br/>outbox_deliveries")]
+    Outbox -->|"cmd/worker ProjectEvent"| Worklist[("ops_payment_worklist &<br/>consumer_inbox")]
+    Pay -->|"SSE invalidation hints"| Stream["GET /api/ops/stream<br/>(Authoritative UI refetches via HTTP)"]
+    Health -->|"score & latency"| HealthTbl[("health_samples")]
+    HealthTbl -->|"EVALUATE"| Circuit["circuit.CircuitBreaker &<br/>route_decisions"]
+    Trace -->|"bounded write"| TraceTbl[("trace_spans")]
+
+    Worklist & HealthTbl & Circuit & TraceTbl --> Console["Operations Console<br/>Worklist, Evidence, Traces, Analytics, Merkle"]
+    Worklist & TraceTbl -->|"Read-only TrustedScope<br/>+ Runbook Corpus"| Inv["internal/investigator<br/>Evidence Report / Optional Bounded Gemini"]
+    Inv --> Console

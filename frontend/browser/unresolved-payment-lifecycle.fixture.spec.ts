@@ -135,7 +135,7 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     let reservationDuringFlight: any = null;
 
     await setupStandardMocks(page, {
-      postPaymentHandler: async (route, request) => {
+      postPaymentHandler: async (route) => {
         postStarted = true;
         // Verify active reservation exists in IndexedDB while HTTP is in flight
         reservationDuringFlight = await page.evaluate(async () => {
@@ -198,10 +198,8 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
 
   // E2E-02: Crash immediately after dispatch / restore original intent on reload
   test("E2E-02: 500 error preserves active intent and survives reload with form locked", async ({ page }) => {
-    let capturedKey = "";
     await setupStandardMocks(page, {
-      postPaymentHandler: async (route, request) => {
-        capturedKey = request.headers()["idempotency-key"];
+      postPaymentHandler: async (route) => {
         await route.fulfill({
           status: 504,
           headers: { "access-control-allow-origin": "http://127.0.0.1:4173" },
@@ -247,7 +245,7 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
           body: JSON.stringify({ error: { code: "SERVER_ERROR", message: "Temporary blip" } }),
         });
       },
-      idempotencyHandler: async (route, key) => {
+      idempotencyHandler: async (route) => {
         checkCount++;
         const headers = { "access-control-allow-origin": "http://127.0.0.1:4173" };
         if (checkCount === 1) {
@@ -846,12 +844,10 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
 
   // E2E-17: Comprehensive multi-stage recovery journey across intermediate states, errors (404, 500), reload, and terminal resolution (M20-R.5.4)
   test("E2E-17: Comprehensive multi-stage recovery journey across intermediate states, errors (404, 500), reload, and terminal resolution", async ({ page }) => {
-    let capturedIdempotencyKey = "";
     let getAttempt = 0;
 
     await setupStandardMocks(page, {
-      postPaymentHandler: async (route, request) => {
-        capturedIdempotencyKey = request.headers()["idempotency-key"] ?? "";
+      postPaymentHandler: async (route) => {
         // 1. POST returns 202 PROCESSING
         await route.fulfill({
           status: 202,

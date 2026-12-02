@@ -11,7 +11,9 @@ export function SimulationBadge({ className = "" }: { className?: string }) {
         <span className="animate-ping motion-reduce:animate-none absolute inline-flex h-full w-full rounded-full bg-[var(--status-warning-fg)] opacity-60"></span>
         <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--status-warning-fg)]"></span>
       </span>
-      <span className="font-semibold tracking-wide font-mono text-[11px]">SIMULATED ENVIRONMENT</span>
+      <span className="font-semibold tracking-wide font-mono text-[11px]">
+        SIMULATED ENVIRONMENT
+      </span>
       <span className="hidden md:inline text-[var(--status-warning-fg)] font-medium font-mono text-[11px]">
         · NO REAL FUNDS
       </span>

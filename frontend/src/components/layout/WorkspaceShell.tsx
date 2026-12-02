@@ -2,7 +2,7 @@ import React, { useRef, useState } from "react";
 import { Menu, PanelLeftClose, PanelLeftOpen, LogOut, X } from "lucide-react";
 import { Avatar, BrandMark, Button } from "../../components";
 import { ThemeToggle } from "../theme/ThemeToggle";
-import { SoundToggle, useAudioEngine } from "../effects";
+import { SoundToggle } from "../effects";
 
 export interface WorkspaceNavItem {
   id: string;
@@ -19,7 +19,7 @@ export interface WorkspaceNavGroup {
 }
 
 export interface WorkspaceShellProps {
-  role: "customer" | "merchant" | "operations";
+  workspace: "customer" | "merchant" | "operations";
   roleLabel: string;
   roleBadgeClassName?: string;
   shellClassName: string;
@@ -36,7 +36,7 @@ export interface WorkspaceShellProps {
 }
 
 export function WorkspaceShell({
-  role,
+  workspace,
   roleLabel,
   roleBadgeClassName = "customer-tag",
   shellClassName,
@@ -55,8 +55,11 @@ export function WorkspaceShell({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
-  const hasBottomNav = role !== "operations" && Boolean(bottomNavItems && bottomNavItems.length > 0);
-  const displayName = user?.name ?? (role === "merchant" ? "Merchant" : role === "operations" ? "Operator" : "Customer");
+  const hasBottomNav =
+    workspace !== "operations" && Boolean(bottomNavItems && bottomNavItems.length > 0);
+  const displayName =
+    user?.name ??
+    (workspace === "merchant" ? "Merchant" : workspace === "operations" ? "Operator" : "Customer");
 
   function openDrawer() {
     dialogRef.current?.showModal();
@@ -77,7 +80,7 @@ export function WorkspaceShell({
   return (
     <div
       className={`tx-shell product-shell ${shellClassName}`.trim()}
-      data-role={role}
+      data-role={workspace}
       data-collapsed={collapsed ? "true" : "false"}
       data-has-bottom-nav={hasBottomNav ? "true" : "false"}
     >
@@ -138,7 +141,9 @@ export function WorkspaceShell({
                   title={collapsed ? item.label : undefined}
                   className={`tx-nav-item nav-item ${item.active ? "is-active" : ""}`}
                 >
-                  <span className="shrink-0 inline-flex items-center justify-center">{item.icon}</span>
+                  <span className="shrink-0 inline-flex items-center justify-center">
+                    {item.icon}
+                  </span>
                   <span className={collapsed ? "sr-only" : "truncate"}>{item.label}</span>
                 </button>
               ))}
@@ -212,7 +217,9 @@ export function WorkspaceShell({
               <span className="font-semibold text-sm tracking-tight text-[var(--text-primary)] whitespace-nowrap shrink-0">
                 TransactX
               </span>
-              <span className={`${roleBadgeClassName} !hidden min-[430px]:!inline-flex !m-0 whitespace-nowrap shrink-0`}>
+              <span
+                className={`${roleBadgeClassName} !hidden min-[430px]:!inline-flex !m-0 whitespace-nowrap shrink-0`}
+              >
                 {roleLabel}
               </span>
             </div>
@@ -237,7 +244,7 @@ export function WorkspaceShell({
 
       {/* Phone-only (< 640px) Bottom Nav for Customer & Merchant */}
       {hasBottomNav && bottomNavItems && (
-        <nav className="tx-bottom-nav" aria-label={`Mobile ${role} navigation`}>
+        <nav className="tx-bottom-nav" aria-label={`Mobile ${workspace} navigation`}>
           {bottomNavItems.map((item) => (
             <button
               key={item.id}
@@ -296,7 +303,9 @@ export function WorkspaceShell({
                     aria-current={item.active ? "page" : undefined}
                     className={`tx-nav-item nav-item ${item.active ? "is-active" : ""}`}
                   >
-                    <span className="shrink-0 inline-flex items-center justify-center">{item.icon}</span>
+                    <span className="shrink-0 inline-flex items-center justify-center">
+                      {item.icon}
+                    </span>
                     <span>{item.label}</span>
                   </button>
                 ))}

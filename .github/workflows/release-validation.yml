@@ -48,6 +48,15 @@ jobs:
       - name: Vet
         working-directory: backend
         run: go vet ./...
+      - name: Format check (gofmt)
+        working-directory: backend
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "Unformatted Go files:"
+            echo "$unformatted"
+            exit 1
+          fi
       - name: Install govulncheck
         run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
       - name: Vulnerability scan (govulncheck)
@@ -94,9 +103,15 @@ jobs:
       - name: Offline replay
         working-directory: frontend
         run: npm run test:offline-replay
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
       - name: Typecheck
         working-directory: frontend
         run: npm run typecheck
+      - name: Format check
+        working-directory: frontend
+        run: npm run format:check
       - name: Build
         working-directory: frontend
         run: npm run build

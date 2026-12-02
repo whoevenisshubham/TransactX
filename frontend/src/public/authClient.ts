@@ -1,7 +1,11 @@
 import { ApiError, apiRequest } from "../api";
 
 export type DemoPersona = "customer" | "recipient" | "merchant" | "operator";
-export type AuthOptions = { demoEnabled: boolean; registrationEnabled: boolean; googleEnabled: boolean };
+export type AuthOptions = {
+  demoEnabled: boolean;
+  registrationEnabled: boolean;
+  googleEnabled: boolean;
+};
 export const authClient = {
   options: (signal: AbortSignal) => apiRequest<AuthOptions>("/api/auth/options", { signal }),
   async demo(persona: DemoPersona, callerSignal?: AbortSignal) {
@@ -22,7 +26,7 @@ export const authClient = {
         throw new ApiError(
           "Sign-in took longer than expected. The service may be starting or unreachable. Please try again.",
           "SIGN_IN_TIMEOUT",
-          0
+          0,
         );
       }
       throw error;

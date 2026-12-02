@@ -68,16 +68,16 @@ func TestProjectedCentralLedgerMatchesParticipantRecords(t *testing.T) {
 		}
 	}
 	centralOps := []struct {
-		operation uuid.UUID
+		operation    uuid.UUID
 		kind, status string
-		account uuid.UUID
-		created time.Time
+		account      uuid.UUID
+		created      time.Time
 	}{
 		{holdID, "HOLD", "SUCCEEDED", sourceAccount, base.Add(time.Minute)},
-		{creditID, "PROVISIONAL_CREDIT", "SUCCEEDED", destinationAccount, base.Add(2*time.Minute)},
-		{confirmID, "CONFIRM_SOURCE_HOLD", "SUCCEEDED", sourceAccount, base.Add(3*time.Minute)},
-		{finalizeID, "FINALIZE_CREDIT", "SUCCEEDED", destinationAccount, base.Add(4*time.Minute)},
-		{failedReleaseID, "RELEASE_HOLD", "FAILED", sourceAccount, base.Add(5*time.Minute)},
+		{creditID, "PROVISIONAL_CREDIT", "SUCCEEDED", destinationAccount, base.Add(2 * time.Minute)},
+		{confirmID, "CONFIRM_SOURCE_HOLD", "SUCCEEDED", sourceAccount, base.Add(3 * time.Minute)},
+		{finalizeID, "FINALIZE_CREDIT", "SUCCEEDED", destinationAccount, base.Add(4 * time.Minute)},
+		{failedReleaseID, "RELEASE_HOLD", "FAILED", sourceAccount, base.Add(5 * time.Minute)},
 	}
 	for _, operation := range centralOps {
 		if _, err := pool.Exec(ctx, `INSERT INTO payment_bank_operations (id,payment_id,bank_id,operation_id,operation_type,status,account_id,idempotency_key,amount_paise,currency,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,100,'INR',$9)`, uuid.New(), paymentID, bankID, operation.operation, operation.kind, operation.status, operation.account, operation.operation.String(), operation.created); err != nil {

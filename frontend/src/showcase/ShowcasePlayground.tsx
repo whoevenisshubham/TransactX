@@ -30,11 +30,15 @@ export function ShowcasePlayground() {
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Interactive Systems & Motion Playground</span>
           </div>
-          <h2 id="interactive-lab-heading" className="font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] m-0">
+          <h2
+            id="interactive-lab-heading"
+            className="font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] m-0"
+          >
             Explore network telemetry, sound synthesis & 3D artifacts
           </h2>
           <p className="text-xs text-[var(--text-secondary)] m-0 max-w-2xl">
-            Client-side experimental sandbox illustrating packet physics, procedural Web Audio cues, and cryptographic state indicators without affecting live ledgers.
+            Client-side experimental sandbox illustrating packet physics, procedural Web Audio cues,
+            and cryptographic state indicators without affecting live ledgers.
           </p>
         </div>
 
@@ -59,23 +63,25 @@ export function ShowcasePlayground() {
               Particle Rail Topology · Selected: <code>{selectedNode}</code>
             </span>
             <div className="flex flex-wrap gap-1.5">
-              {(["healthy", "wire-drop", "recovering", "overdrive"] as NetworkSimulationMode[]).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => {
-                    setCanvasMode(m);
-                    play(m === "wire-drop" ? "error" : m === "overdrive" ? "success" : "tab");
-                  }}
-                  className={`rounded-md px-2 py-1 font-mono text-[11px] cursor-pointer border transition-colors ${
-                    canvasMode === m
-                      ? "border-[var(--action-accent-bg)] bg-[var(--status-info-bg)] text-[var(--status-info-fg)] font-semibold"
-                      : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-                  }`}
-                >
-                  {m}
-                </button>
-              ))}
+              {(["healthy", "wire-drop", "recovering", "overdrive"] as NetworkSimulationMode[]).map(
+                (m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      setCanvasMode(m);
+                      play(m === "wire-drop" ? "error" : m === "overdrive" ? "success" : "tab");
+                    }}
+                    className={`rounded-md px-2 py-1 font-mono text-[11px] cursor-pointer border transition-colors ${
+                      canvasMode === m
+                        ? "border-[var(--action-accent-bg)] bg-[var(--status-info-bg)] text-[var(--status-info-fg)] font-semibold"
+                        : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ),
+              )}
             </div>
           </div>
           <NetworkCanvas mode={canvasMode} onNodeSelect={setSelectedNode} height={260} />
@@ -103,7 +109,8 @@ export function ShowcasePlayground() {
             </div>
 
             <p className="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">
-              Synthesized live via Web Audio oscillators (off by default). Enable SFX to audition state cues:
+              Synthesized live via Web Audio oscillators (off by default). Enable SFX to audition
+              state cues:
             </p>
 
             <div className="grid grid-cols-2 gap-2">
@@ -177,7 +184,9 @@ export function ShowcasePlayground() {
             </div>
 
             <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 font-mono text-[11px] text-[var(--text-secondary)]">
-              <span className="text-[var(--text-tertiary)] block">Merkle Digest Scramble Probe</span>
+              <span className="text-[var(--text-tertiary)] block">
+                Merkle Digest Scramble Probe
+              </span>
               <ScrambleText
                 key={digestKey}
                 text={`TXNODE|v1|${sentinelState.toUpperCase()}|0x9F1A84C2`}
@@ -229,14 +238,23 @@ export function ShowcasePlayground() {
                 className="pointer-events-none absolute inset-0 rounded-xl border border-white/10 bg-gradient-to-br from-[#9bb9ff]/12 via-transparent to-[#34d399]/10"
                 style={{ transform: "translateZ(-10px)" }}
               />
-              <div className="relative flex items-center justify-between text-[10px] font-mono text-[#9bb9ff]" style={{ transform: "translateZ(14px)" }}>
+              <div
+                className="relative flex items-center justify-between text-[10px] font-mono text-[#9bb9ff]"
+                style={{ transform: "translateZ(14px)" }}
+              >
                 <span>TRANSACTX ENGINE</span>
                 <span>DOUBLE-ENTRY</span>
               </div>
-              <div className="relative mt-2 font-mono text-lg font-bold tracking-tight text-[#f2f2ef]" style={{ transform: "translateZ(20px)" }}>
+              <div
+                className="relative mt-2 font-mono text-lg font-bold tracking-tight text-[#f2f2ef]"
+                style={{ transform: "translateZ(20px)" }}
+              >
                 SQL SUM = 0
               </div>
-              <div className="relative mt-1 text-[11px] font-mono text-[#a7acb5]" style={{ transform: "translateZ(10px)" }}>
+              <div
+                className="relative mt-1 text-[11px] font-mono text-[#a7acb5]"
+                style={{ transform: "translateZ(10px)" }}
+              >
                 Drag pointer across frame to orbit 3D view
               </div>
             </div>

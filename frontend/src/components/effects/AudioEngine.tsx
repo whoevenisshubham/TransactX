@@ -1,4 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Volume2, VolumeX, Waves } from "lucide-react";
 
 export type SoundCue = "tick" | "tab" | "success" | "error" | "packet" | "modal";
@@ -130,13 +138,17 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
 
       ambientNodesRef.current = { master, oscs };
     },
-    [ensureContext, stopAmbient]
+    [ensureContext, stopAmbient],
   );
 
   useEffect(() => {
     if (ambientNodesRef.current && ctxRef.current) {
       const now = ctxRef.current.currentTime;
-      ambientNodesRef.current.master.gain.setTargetAtTime(Math.max(0.005, volume * 0.045), now, 0.1);
+      ambientNodesRef.current.master.gain.setTargetAtTime(
+        Math.max(0.005, volume * 0.045),
+        now,
+        0.1,
+      );
     }
   }, [volume]);
 
@@ -164,7 +176,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
         duration: number,
         type: OscillatorType,
         delay = 0,
-        peakGain = gainScale
+        peakGain = gainScale,
       ) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
@@ -210,7 +222,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
           break;
       }
     },
-    [bumpLevel, ensureContext, sfxEnabled, volume]
+    [bumpLevel, ensureContext, sfxEnabled, volume],
   );
 
   const toggleSfx = useCallback(() => {
@@ -276,7 +288,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
       setVolume,
       play,
     }),
-    [ambientEnabled, level, play, setVolume, sfxEnabled, toggleAmbient, toggleSfx, volume]
+    [ambientEnabled, level, play, setVolume, sfxEnabled, toggleAmbient, toggleSfx, volume],
   );
 
   return <AudioEngineContext.Provider value={value}>{children}</AudioEngineContext.Provider>;
@@ -308,7 +320,9 @@ export function SoundToggle({ compact = false }: { compact?: boolean }) {
         type="button"
         onClick={toggleSfx}
         aria-pressed={sfxEnabled}
-        aria-label={sfxEnabled ? "Mute interactive sound effects" : "Enable interactive sound effects"}
+        aria-label={
+          sfxEnabled ? "Mute interactive sound effects" : "Enable interactive sound effects"
+        }
         title={sfxEnabled ? "Synth audio on (click to mute)" : "Enable procedural synth audio"}
         className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] ${
           sfxEnabled
@@ -317,14 +331,14 @@ export function SoundToggle({ compact = false }: { compact?: boolean }) {
         }`}
       >
         {sfxEnabled ? (
-          <Volume2 className="w-3.5 h-3.5 text-[var(--action-accent-bg)] shrink-0" aria-hidden="true" />
+          <Volume2
+            className="w-3.5 h-3.5 text-[var(--action-accent-bg)] shrink-0"
+            aria-hidden="true"
+          />
         ) : (
           <VolumeX className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         )}
-        <span
-          className="inline-flex items-end gap-[2px] h-3 w-3.5"
-          aria-hidden="true"
-        >
+        <span className="inline-flex items-end gap-[2px] h-3 w-3.5" aria-hidden="true">
           {[0.55, 1, 0.72, 0.4].map((scale, i) => (
             <span
               key={i}

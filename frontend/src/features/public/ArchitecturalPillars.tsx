@@ -21,7 +21,11 @@ const INVARIANTS: InvariantSpec[] = [
     headline: "Isolated holds and fenced lease recovery.",
     summary:
       "TransactX avoids distributed database row locks across participant banks. Phase 1 places an isolated debit hold; if a gateway reply is lost, background workers acquire a monotonic HeartbeatLease and probe the original idempotency key without double-charging.",
-    guarantees: ["Zero distributed row locks", "Monotonic LeaseEpoch fencing", "PENDING_RECONCILIATION non-assumption"],
+    guarantees: [
+      "Zero distributed row locks",
+      "Monotonic LeaseEpoch fencing",
+      "PENDING_RECONCILIATION non-assumption",
+    ],
     artifactTitle: "recovery_sequence.log · illustrative",
     artifactBody: `[ClaimDueJobs]  Worker acquired job · LeaseEpoch #4092
 [HeartbeatLease] Lease renewed during active probe
@@ -34,7 +38,11 @@ const INVARIANTS: InvariantSpec[] = [
     headline: "Integer paise arithmetic and double-entry equilibrium.",
     summary:
       "Every monetary amount is represented as an integer in paise (BigInt / int64) — never floating-point rupees. Double-entry ledger postings across participant schemas are continuously audited via SQL conservation checks.",
-    guarantees: ["Integer paise precision", "Zero floating-point drift", "Double-entry SQL SUM audit"],
+    guarantees: [
+      "Integer paise precision",
+      "Zero floating-point drift",
+      "Double-entry SQL SUM audit",
+    ],
     artifactTitle: "conservation_audit.sql · illustrative",
     artifactBody: `SELECT participant_id, SUM(debit_paise - credit_paise) AS delta
 FROM ledger_entries
@@ -48,7 +56,11 @@ HAVING SUM(debit_paise - credit_paise) <> 0;
     headline: "Cryptographic inclusion proofs using merkle-v1.",
     summary:
       "Settlement windows commit records into a binary Merkle accumulator with SHA-256 and TXNODE|v1| domain separation. Operators inspect bucket roots and verify membership inclusion proofs in O(log N) steps.",
-    guarantees: ["SHA-256 merkle-v1 accumulator", "TXNODE|v1| domain separation", "O(log N) inclusion proofs"],
+    guarantees: [
+      "SHA-256 merkle-v1 accumulator",
+      "TXNODE|v1| domain separation",
+      "O(log N) inclusion proofs",
+    ],
     artifactTitle: "merkle_proof.txt · illustrative",
     artifactBody: `Algorithm : merkle-v1
 Node      : SHA256("TXNODE|v1|" + L_Hash + R_Hash)
@@ -61,7 +73,11 @@ Verify    : Reconstructed root matches committed participant root`,
     headline: "Rolling-window health and progressive probe restoration.",
     summary:
       "Execution targets maintain independent circuit-breaker state machines (CLOSED, HALF_OPEN, OPEN) driven by rolling availability, success rate, and latency penalties. Unavailable probe responses never fabricate a bank failure.",
-    guarantees: ["CLOSED / HALF_OPEN / OPEN states", "Bounded cooldown windows", "Independent target telemetry"],
+    guarantees: [
+      "CLOSED / HALF_OPEN / OPEN states",
+      "Bounded cooldown windows",
+      "Independent target telemetry",
+    ],
     artifactTitle: "circuit_snapshot.json · illustrative",
     artifactBody: `{
   "executionTargetId": "RAIL-B",
@@ -77,7 +93,11 @@ Verify    : Reconstructed root matches committed participant root`,
     headline: "Explicit outbox replay and strict read-only inspection.",
     summary:
       "Disconnected clients reserve a UUIDv4 payment intent in IndexedDB and require explicit operator/user action to replay safely. Public operations access is strictly isolated to read-only OPS_VIEWER with zero mutation controls.",
-    guarantees: ["Client UUIDv4 idempotency", "Zero silent auto-retry", "Strict OPS_VIEWER read-only RBAC"],
+    guarantees: [
+      "Client UUIDv4 idempotency",
+      "Zero silent auto-retry",
+      "Strict OPS_VIEWER read-only RBAC",
+    ],
     artifactTitle: "rbac_boundary.policy · illustrative",
     artifactBody: `Role     : OPS_VIEWER (Public Demo)
 Allowed  : /console/worklist, /console/payments/:id, /console/analytics
@@ -149,7 +169,11 @@ export function ArchitecturalPillars() {
                       className="w-1 h-5 rounded-full bg-[var(--action-accent-bg)] shrink-0"
                     />
                   )}
-                  <span className={active ? "text-[var(--accent-strong)]" : "text-[var(--text-tertiary)]"}>
+                  <span
+                    className={
+                      active ? "text-[var(--accent-strong)]" : "text-[var(--text-tertiary)]"
+                    }
+                  >
                     {ICONS[item.id]}
                   </span>
                   <span>{item.label}</span>
@@ -190,6 +214,7 @@ export function ArchitecturalPillars() {
                 <span>read-only specification</span>
               </div>
               <pre
+                // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard focus required for horizontally scrollable code preview
                 tabIndex={0}
                 aria-label={`${current.artifactTitle} code preview`}
                 className="p-4 text-xs font-mono leading-relaxed overflow-x-auto m-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)]"

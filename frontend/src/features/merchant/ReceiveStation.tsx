@@ -23,7 +23,8 @@ export function ReceiveStation({ token }: ReceiveStationProps) {
 
   useEffect(() => {
     let active = true;
-    api.merchantReceiveInfo(token)
+    api
+      .merchantReceiveInfo(token)
       .then((data) => {
         if (!active) return;
         setInfo(data);
@@ -34,7 +35,7 @@ export function ReceiveStation({ token }: ReceiveStationProps) {
       .catch((caught) => {
         if (active) {
           setError(
-            caught instanceof Error ? caught.message : "Could not load receive information."
+            caught instanceof Error ? caught.message : "Could not load receive information.",
           );
         }
       })
@@ -123,9 +124,7 @@ export function ReceiveStation({ token }: ReceiveStationProps) {
                   play("packet");
                   void downloadQR(qrSvg, format)
                     .then(() => toast.success(`Merchant QR ${format.toUpperCase()} downloaded`))
-                    .catch(() =>
-                      setDownloadError("Download unavailable. Please try again.")
-                    );
+                    .catch(() => setDownloadError("Download unavailable. Please try again."));
                 }}
               >
                 Download {format.toUpperCase()}
@@ -141,7 +140,8 @@ export function ReceiveStation({ token }: ReceiveStationProps) {
             <div>
               <strong>Verified recipient</strong>
               <p>
-                A QR scanner can read your payment ID. The customer can enter that ID in TransactX and review the resolved recipient before confirming.
+                A QR scanner can read your payment ID. The customer can enter that ID in TransactX
+                and review the resolved recipient before confirming.
               </p>
             </div>
           </div>
@@ -150,7 +150,8 @@ export function ReceiveStation({ token }: ReceiveStationProps) {
             <div>
               <strong>Follow the outcome</strong>
               <p>
-                Only a completed payment is confirmed. A pending confirmation can still settle; check its original receipt before asking for another payment.
+                Only a completed payment is confirmed. A pending confirmation can still settle;
+                check its original receipt before asking for another payment.
               </p>
             </div>
           </div>

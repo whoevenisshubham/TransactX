@@ -56,7 +56,7 @@ export function MerkleView({ token }: { token: string }) {
         rootContext.scopeTo,
         generation,
         path,
-        token
+        token,
       );
       if (requestGeneration === treeGeneration.current) {
         setChildrenMap((prev) => ({ ...prev, [key]: res }));
@@ -119,7 +119,8 @@ export function MerkleView({ token }: { token: string }) {
         <div className="console-card space-y-3">
           <h3>How Merkle bucket verification works</h3>
           <p className="ops-muted m-0">
-            Enter a participant ID and UTC time scope above to inspect its committed root hash and walk bucket partition children.
+            Enter a participant ID and UTC time scope above to inspect its committed root hash and
+            walk bucket partition children.
           </p>
           <div className="console-spec-list">
             <div className="console-spec-item">
@@ -144,7 +145,10 @@ export function MerkleView({ token }: { token: string }) {
           <div className="console-spec-list">
             <div className="console-spec-item">
               <span className="console-spec-label">Root Hash</span>
-              <span className="console-spec-val" style={{ fontFamily: "monospace", wordBreak: "break-all" }}>
+              <span
+                className="console-spec-val"
+                style={{ fontFamily: "monospace", wordBreak: "break-all" }}
+              >
                 {root.rootHex}
               </span>
             </div>
@@ -168,7 +172,10 @@ export function MerkleView({ token }: { token: string }) {
             </div>
           </div>
           <div style={{ marginTop: "1.5rem" }}>
-            <Button variant="secondary" onClick={() => fetchChildren(root.ref.Generation, root.ref.Path)}>
+            <Button
+              variant="secondary"
+              onClick={() => fetchChildren(root.ref.Generation, root.ref.Path)}
+            >
               Load Children
             </Button>
           </div>
@@ -203,7 +210,7 @@ export function MerkleView({ token }: { token: string }) {
                         play("tick");
                         toast.success("Merkle node hash copied");
                       },
-                      () => toast.error("Clipboard copy unavailable")
+                      () => toast.error("Clipboard copy unavailable"),
                     );
                   }}
                   fetchChildren={fetchChildren}
@@ -240,30 +247,31 @@ function MerkleNodeBranch({
   const isAncestor = selectedPath !== null && selectedPath.startsWith(`${node.ref.Path}/`);
 
   return (
-      <div
-        className={`console-spec-list rounded-xl border transition-colors ${
-          isSelected
-            ? "border-[var(--action-accent-bg)] ring-1 ring-[var(--action-accent-bg)]/30"
-            : isAncestor
+    <div
+      className={`console-spec-list rounded-xl border transition-colors ${
+        isSelected
+          ? "border-[var(--action-accent-bg)] ring-1 ring-[var(--action-accent-bg)]/30"
+          : isAncestor
             ? "border-[var(--border-active)]"
             : "border-[var(--border-hairline)]"
-        }`}
-        onClick={(e) => {
-          e.stopPropagation();
-          onSelectPath(node.ref.Path);
-        }}
-        style={{
-          background: "var(--bg-surface-raised)",
-          padding: "0.75rem 1rem",
-          margin: "0.625rem 0 0.625rem 1rem",
-          borderLeft: `3px solid ${isSelected ? "var(--blueprint-emerald)" : "var(--action-accent-bg)"}`,
-        }}
-      >
+      }`}
+      style={{
+        background: "var(--bg-surface-raised)",
+        padding: "0.75rem 1rem",
+        margin: "0.625rem 0 0.625rem 1rem",
+        borderLeft: `3px solid ${isSelected ? "var(--blueprint-emerald)" : "var(--action-accent-bg)"}`,
+      }}
+    >
       <div className="console-spec-item">
         <span className="console-spec-label">Depth / path</span>
-        <span className="console-spec-val mono">
+        <button
+          type="button"
+          aria-pressed={isSelected}
+          className="console-spec-val mono text-left bg-transparent border-0 p-0 cursor-pointer hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] rounded"
+          onClick={() => onSelectPath(node.ref.Path)}
+        >
           {depth} · {node.ref.Path}
-        </span>
+        </button>
       </div>
       <div className="console-spec-item">
         <span className="console-spec-label">Parent</span>
@@ -273,7 +281,10 @@ function MerkleNodeBranch({
       </div>
       <div className="console-spec-item">
         <span className="console-spec-label">Hash</span>
-        <span className="console-spec-val mono inline-flex items-center gap-2 flex-wrap" style={{ fontSize: "0.85rem", wordBreak: "break-all" }}>
+        <span
+          className="console-spec-val mono inline-flex items-center gap-2 flex-wrap"
+          style={{ fontSize: "0.85rem", wordBreak: "break-all" }}
+        >
           <span>{node.hashHex}</span>
           <button
             type="button"

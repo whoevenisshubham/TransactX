@@ -2,6 +2,7 @@ package http
 
 import (
 	"errors"
+	"mime"
 	"net/http"
 	"net/url"
 	"time"
@@ -116,7 +117,8 @@ func (h *Handler) googleExchange(w http.ResponseWriter, r *http.Request) {
 		Code     string `json:"code"`
 		Verifier string `json:"verifier"`
 	}
-	if r.Header.Get("Content-Type") != "application/json" || decodeJSON(w, r, &input) != nil {
+	mediaType, _, mediaErr := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if mediaErr != nil || mediaType != "application/json" || decodeJSON(w, r, &input) != nil {
 		writeAPIError(w, r, common.NewAPIError("INVALID_REQUEST", "Sign-in exchange is invalid", 400))
 		return
 	}

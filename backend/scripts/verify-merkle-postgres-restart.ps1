@@ -8,8 +8,13 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+if (-not (Test-Path -LiteralPath $PgCtl)) {
+    throw "pg_ctl not found at '$PgCtl'; pass -PgCtl with a valid path"
+}
 $backendDirectory = Split-Path -Parent $PSScriptRoot
 $statePath = Join-Path $backendDirectory ".restart-evidence.json"
+$hadPrevDatabaseUrl = Test-Path Env:DATABASE_URL
+$prevDatabaseUrl = $env:DATABASE_URL
 
 try {
     $env:DATABASE_URL = $DatabaseUrl
@@ -26,6 +31,11 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "restart verification phase failed" }
 }
 finally {
+    if ($hadPrevDatabaseUrl) {
+        $env:DATABASE_URL = $prevDatabaseUrl
+    } else {
+        Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
+    }
     Remove-Item Env:M3_RESTART_PHASE -ErrorAction SilentlyContinue
     Remove-Item Env:M3_RESTART_STATE_PATH -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $statePath -ErrorAction SilentlyContinue

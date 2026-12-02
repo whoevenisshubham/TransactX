@@ -34,7 +34,7 @@ export function OperationsShell({
   onLogout: () => void;
 }) {
   const [view, setView] = useState<ConsoleView>(() =>
-    permittedConsoleView(readConsoleView(), user.role)
+    permittedConsoleView(readConsoleView(), user.role),
   );
   const [routeRevision, setRouteRevision] = useState(0);
   const [liveRevision, setLiveRevision] = useState(0);
@@ -69,7 +69,7 @@ export function OperationsShell({
       token,
       () => setLiveRevision((revision) => revision + 1),
       setStreamStatus,
-      { onUnauthorized: onLogout }
+      { onUnauthorized: onLogout },
     );
   }, [token, onLogout]);
 
@@ -100,7 +100,7 @@ export function OperationsShell({
     if (
       user.role === "OPS_VIEWER" &&
       !/^\/console\/(worklist|analytics|payments\/[0-9a-f-]{36}|investigations\/[0-9a-f-]{36})$/i.test(
-        target.pathname
+        target.pathname,
       )
     ) {
       return;
@@ -116,7 +116,7 @@ export function OperationsShell({
   }
 
   const navGroups = CONSOLE_NAV_GROUPS.filter(
-    (group) => !group.admin || user.role === "OPS_ADMIN"
+    (group) => !group.admin || user.role === "OPS_ADMIN",
   ).map((group) => ({
     id: group.title,
     title: group.title,
@@ -133,7 +133,7 @@ export function OperationsShell({
 
   return (
     <WorkspaceShell
-      role="operations"
+      workspace="operations"
       roleLabel={user.role === "OPS_VIEWER" ? "Read-only viewer" : "Private operator"}
       roleBadgeClassName="console-badge-role"
       shellClassName="console-shell reset-workspace reset-operations reset-expanded"
@@ -151,17 +151,19 @@ export function OperationsShell({
           {view === "c-payment-evidence"
             ? "Payment journey"
             : view === "c-investigation"
-            ? "Saved investigation"
-            : view.replace("c-", "")}
+              ? "Saved investigation"
+              : view.replace("c-", "")}
         </span>
-        {simulationMode && <span className="console-pill console-pill-warning">SIMULATION MODE</span>}
+        {simulationMode && (
+          <span className="console-pill console-pill-warning">SIMULATION MODE</span>
+        )}
         <span
           className={`console-pill inline-flex items-center gap-1.5 ${
             streamStatus === "connected"
               ? "console-pill-success"
               : streamStatus === "connecting"
-              ? "console-pill-warning"
-              : "console-pill-error"
+                ? "console-pill-warning"
+                : "console-pill-error"
           }`}
         >
           <DotSentinel
@@ -169,8 +171,8 @@ export function OperationsShell({
               streamStatus === "connected"
                 ? "success"
                 : streamStatus === "connecting"
-                ? "probing"
-                : "error"
+                  ? "probing"
+                  : "error"
             }
           />
           EVENT STREAM {streamStatus.toUpperCase()}
@@ -182,9 +184,18 @@ export function OperationsShell({
           Start here · Follow a payment in three steps
         </summary>
         <ol className="mt-2.5 list-decimal pl-5 space-y-1">
-          <li>Open the worklist. Use Completed to find a settled payment, or inspect one awaiting confirmation.</li>
-          <li>Open its journey. Compare central state, bank observations and recovery records; check their source times.</li>
-          <li>Ask an investigation question. Follow citations to the evidence and keep missing observations distinct from failure.</li>
+          <li>
+            Open the worklist. Use Completed to find a settled payment, or inspect one awaiting
+            confirmation.
+          </li>
+          <li>
+            Open its journey. Compare central state, bank observations and recovery records; check
+            their source times.
+          </li>
+          <li>
+            Ask an investigation question. Follow citations to the evidence and keep missing
+            observations distinct from failure.
+          </li>
         </ol>
         <p className="mt-2 text-[11px] font-mono text-[var(--text-tertiary)] m-0">
           Event stream connectivity is a refresh hint, not a bank-health verdict.
@@ -207,9 +218,7 @@ export function OperationsShell({
           onNavigate={navigatePath}
         />
       )}
-      {view === "c-analytics" && (
-        <AnalyticsPage token={token} liveRevision={liveRevision} />
-      )}
+      {view === "c-analytics" && <AnalyticsPage token={token} liveRevision={liveRevision} />}
       {view === "c-investigation" && (
         <InvestigationPage
           key={`${routeRevision}:${window.location.pathname}`}
@@ -227,9 +236,7 @@ export function OperationsShell({
       {view === "c-reconciliation" && user.role === "OPS_ADMIN" && (
         <ReconciliationView token={token} liveRevision={liveRevision} />
       )}
-      {view === "c-merkle" && user.role === "OPS_ADMIN" && (
-        <MerkleView token={token} />
-      )}
+      {view === "c-merkle" && user.role === "OPS_ADMIN" && <MerkleView token={token} />}
       {view === "c-integrity" && user.role === "OPS_ADMIN" && (
         <IntegrityView token={token} liveRevision={liveRevision} />
       )}

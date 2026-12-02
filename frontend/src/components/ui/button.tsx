@@ -21,7 +21,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       children,
       ...props
     },
-    ref
+    ref,
   ) => {
     const Comp = asChild ? Slot : "button";
 
@@ -37,8 +37,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         "bg-[var(--action-accent-bg)] text-[var(--action-accent-fg)] hover:bg-[var(--action-accent-hover)] active:scale-[0.98]",
       outline:
         "bg-transparent text-[var(--text-primary)] border border-[var(--border-hairline)] hover:bg-[var(--bg-surface-raised)] hover:border-[var(--border-active)]",
-      ghost:
-        "bg-transparent text-[var(--text-primary)] hover:bg-[var(--bg-surface-raised)]",
+      ghost: "bg-transparent text-[var(--text-primary)] hover:bg-[var(--bg-surface-raised)]",
       destructive:
         "bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)] border border-[var(--status-danger-border)] hover:opacity-90",
     };
@@ -91,7 +90,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         )}
       </Comp>
     );
-  }
+  },
 );
 
 Button.displayName = "Button";

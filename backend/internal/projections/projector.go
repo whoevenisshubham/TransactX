@@ -119,6 +119,9 @@ func (p *Projector) ProjectEvent(ctx context.Context, event *outbox.Event) (dupl
 	var recReason *string
 	var recUpdatedAt time.Time
 	err = tx.QueryRow(ctx, recoveryQuery, paymentID).Scan(&recStatus, &recAttempts, &recReason, &recUpdatedAt)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return false, fmt.Errorf("read recovery job: %w", err)
+	}
 	if err == nil {
 		item.RecoveryStatus = &recStatus
 		item.RecoveryAttempts = recAttempts

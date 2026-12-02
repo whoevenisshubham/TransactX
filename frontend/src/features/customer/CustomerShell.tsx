@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../api";
 import { Amount, Button, Icon, InlineError } from "../../components";
 import { WorkspaceShell } from "../../components/layout/WorkspaceShell";
@@ -25,33 +25,38 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
   const [error, setError] = useState("");
   const [view, setView] = useState<View>(readView());
   const [selectedPaymentID, setSelectedPaymentID] = useState<string | null>(readPaymentID());
-  const [unresolvedStore, setUnresolvedStore] = useState<DurableUnresolvedStore | null>(null);
-  const [storeStatus, setStoreStatus] = useState<"uninitialized" | "loading" | "ready" | "failed">("uninitialized");
-  const [activeUnresolvedIntent, setActiveUnresolvedIntent] = useState<DurableUnresolvedIntent | null>(null);
+  const [storeState, setStoreState] = useState<{
+    userId: string | null;
+    store: DurableUnresolvedStore | null;
+    status: "uninitialized" | "ready" | "failed";
+    activeIntent: DurableUnresolvedIntent | null;
+  }>({ userId: null, store: null, status: "uninitialized", activeIntent: null });
+  const unresolvedStore = user && storeState.userId === user.id ? storeState.store : null;
+  const storeStatus: "uninitialized" | "loading" | "ready" | "failed" = !user
+    ? "uninitialized"
+    : storeState.userId === user.id
+      ? storeState.status
+      : "loading";
+  const activeUnresolvedIntent =
+    user && storeState.userId === user.id ? storeState.activeIntent : null;
   const replayRef = useRef<() => Promise<void>>(() => Promise.resolve());
 
   useEffect(() => {
     if (!user) {
-      setUnresolvedStore(null);
-      setActiveUnresolvedIntent(null);
-      setStoreStatus("uninitialized");
       return;
     }
-    setStoreStatus("loading");
-    const store = new DurableUnresolvedStore(user.id);
-    setUnresolvedStore(store);
 
+    const store = new DurableUnresolvedStore(user.id);
     let active = true;
     const loadActiveIntent = async () => {
       try {
         const intent = await store.getActive();
         if (active) {
-          setActiveUnresolvedIntent(intent);
-          setStoreStatus("ready");
+          setStoreState({ userId: user.id, store, status: "ready", activeIntent: intent });
         }
       } catch {
         if (active) {
-          setStoreStatus("failed");
+          setStoreState({ userId: user.id, store, status: "failed", activeIntent: null });
         }
       }
     };
@@ -96,13 +101,7 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
 
   async function refreshQueue(scopedQueue = queue) {
     if (!scopedQueue) return;
-    const states: OfflineIntent["state"][] = [
-      "QUEUED",
-      "SYNCING",
-      "SYNCED",
-      "RETRYABLE",
-      "FAILED",
-    ];
+    const states: OfflineIntent["state"][] = ["QUEUED", "SYNCING", "SYNCED", "RETRYABLE", "FAILED"];
     const records = (
       await Promise.all(states.map((state) => scopedQueue.listByState(state)))
     ).flat();
@@ -110,6 +109,25 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
   }
 
   const refreshGenRef = useRef(0);
+  const refreshPayments = useCallback(() => {
+    const currentGen = ++refreshGenRef.current;
+    api
+      .payments(token)
+      .then((data) => {
+        if (currentGen === refreshGenRef.current) {
+          setPayments(data);
+        }
+      })
+      .catch(() => undefined);
+    api
+      .accounts(token)
+      .then((data) => {
+        if (currentGen === refreshGenRef.current) {
+          setAccounts(data);
+        }
+      })
+      .catch(() => undefined);
+  }, [token]);
 
   useEffect(() => {
     if (!queue) return;
@@ -129,7 +147,7 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
           payload,
           token,
           idempotencyKey,
-          clientRequestId
+          clientRequestId,
         );
         return { payment: response.data, status: response.status };
       },
@@ -234,7 +252,7 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
       window.removeEventListener("offline", handleOffline);
       void queue.close();
     };
-  }, [queue, token]);
+  }, [queue, token, refreshPayments]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -249,30 +267,12 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
     const path = paymentID
       ? `/transactions/${paymentID}`
       : nextView === "home"
-      ? "/"
-      : `/${nextView}`;
+        ? "/"
+        : `/${nextView}`;
     window.history.pushState({}, "", path);
     setView(nextView);
     setSelectedPaymentID(paymentID ?? null);
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function refreshPayments() {
-    const currentGen = ++refreshGenRef.current;
-    api.payments(token)
-      .then((data) => {
-        if (currentGen === refreshGenRef.current) {
-          setPayments(data);
-        }
-      })
-      .catch(() => undefined);
-    api.accounts(token)
-      .then((data) => {
-        if (currentGen === refreshGenRef.current) {
-          setAccounts(data);
-        }
-      })
-      .catch(() => undefined);
   }
 
   function completedPayment(payment: Payment) {
@@ -289,7 +289,7 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
           payload,
           token,
           idempotencyKey,
-          requestId
+          requestId,
         );
         return { payment: response.data, status: response.status };
       },
@@ -377,7 +377,7 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
 
   return (
     <WorkspaceShell
-      role="customer"
+      workspace="customer"
       roleLabel="Personal"
       roleBadgeClassName="customer-tag"
       shellClassName="customer-shell reset-workspace reset-personal reset-expanded"
@@ -397,10 +397,10 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
           {view === "home"
             ? "Overview"
             : view === "pay"
-            ? "Send money"
-            : view === "details"
-            ? "Receipt"
-            : "Activity"}
+              ? "Send money"
+              : view === "details"
+                ? "Receipt"
+                : "Activity"}
         </span>
         <NetworkStatus online={online} />
       </div>
@@ -416,7 +416,10 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
             <span>
               Unresolved transfer pending: <Amount paise={activeUnresolvedIntent.amountPaise} /> to{" "}
               <strong>{activeUnresolvedIntent.recipient.name}</strong> (Idempotency key:{" "}
-              <code className="font-mono text-xs">{activeUnresolvedIntent.idempotencyKey.slice(0, 8)}…</code>)
+              <code className="font-mono text-xs">
+                {activeUnresolvedIntent.idempotencyKey.slice(0, 8)}…
+              </code>
+              )
             </span>
           </div>
           <Button size="sm" onClick={() => navigate("pay")}>
@@ -453,16 +456,10 @@ export function CustomerShell({ token, onLogout }: CustomerShellProps) {
         />
       )}
 
-      {view === "transactions" && (
-        <TransactionActivity payments={payments} onNavigate={navigate} />
-      )}
+      {view === "transactions" && <TransactionActivity payments={payments} onNavigate={navigate} />}
 
       {view === "details" && selectedPaymentID && (
-        <ReceiptDrawer
-          paymentID={selectedPaymentID}
-          token={token}
-          onNavigate={navigate}
-        />
+        <ReceiptDrawer paymentID={selectedPaymentID} token={token} onNavigate={navigate} />
       )}
 
       <OfflineQueuePanel intents={queueIntents} onRetry={retryIntent} />

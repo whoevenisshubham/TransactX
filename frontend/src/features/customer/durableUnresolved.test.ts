@@ -15,7 +15,7 @@ import { api, ApiError } from "../../api";
 describe("Milestone 20-R.2 Durable Unresolved Payment Lifecycle & Recovery", () => {
   function makeMockIntent(
     ownerUserId: string,
-    overrides?: Partial<DurableUnresolvedIntent>
+    overrides?: Partial<DurableUnresolvedIntent>,
   ): DurableUnresolvedIntent {
     const now = new Date().toISOString();
     return {
@@ -46,7 +46,11 @@ describe("Milestone 20-R.2 Durable Unresolved Payment Lifecycle & Recovery", () 
 
     const saved = await store.save(intent);
     assert.strictEqual(saved.clientRequestId, intent.clientRequestId);
-    assert.strictEqual(saved.persistenceFailed, true, "Should flag persistenceFailed in memory fallback mode");
+    assert.strictEqual(
+      saved.persistenceFailed,
+      true,
+      "Should flag persistenceFailed in memory fallback mode",
+    );
 
     const active = await store.getActive();
     assert.notStrictEqual(active, null);
@@ -70,7 +74,11 @@ describe("Milestone 20-R.2 Durable Unresolved Payment Lifecycle & Recovery", () 
 
     // Bob tries to get by clientRequestId
     const bobQuery = await storeBob.get(intentAlice.clientRequestId);
-    assert.strictEqual(bobQuery, null, "User Bob must not retrieve Alice's intent by clientRequestId");
+    assert.strictEqual(
+      bobQuery,
+      null,
+      "User Bob must not retrieve Alice's intent by clientRequestId",
+    );
 
     // Saving an intent with wrong owner must throw tenant violation error
     await assert.rejects(
@@ -78,7 +86,7 @@ describe("Milestone 20-R.2 Durable Unresolved Payment Lifecycle & Recovery", () 
         await storeBob.save(intentAlice);
       },
       /Tenant isolation violation/,
-      "Must reject saving an intent belonging to a different user"
+      "Must reject saving an intent belonging to a different user",
     );
 
     storeAlice.close();
@@ -94,7 +102,11 @@ describe("Milestone 20-R.2 Durable Unresolved Payment Lifecycle & Recovery", () 
     await store.clearResolved(intent.clientRequestId);
 
     const stillThere = await store.get(intent.clientRequestId);
-    assert.notStrictEqual(stillThere, null, "UNCERTAIN intent must NOT be deleted by clearResolved");
+    assert.notStrictEqual(
+      stillThere,
+      null,
+      "UNCERTAIN intent must NOT be deleted by clearResolved",
+    );
     assert.strictEqual(stillThere?.state, "UNCERTAIN");
 
     // Mark resolved, then clearResolved should succeed
@@ -120,7 +132,7 @@ describe("Milestone 20-R.2 Durable Unresolved Payment Lifecycle & Recovery", () 
     globalThis.fetch = async () => {
       return new Response(
         JSON.stringify({ error: { code: "PAYMENT_NOT_FOUND", message: "transaction not found" } }),
-        { status: 404, headers: { "Content-Type": "application/json" } }
+        { status: 404, headers: { "Content-Type": "application/json" } },
       );
     };
 
@@ -194,7 +206,11 @@ describe("Milestone 20-R.2 Durable Unresolved Payment Lifecycle & Recovery", () 
       await store.markResolved(intent.clientRequestId, "RESOLVED_COMPLETED", resolved.id);
 
       const activeAfter = await store.getActive();
-      assert.strictEqual(activeAfter, null, "Active unresolved intent must be cleared upon authoritative completion");
+      assert.strictEqual(
+        activeAfter,
+        null,
+        "Active unresolved intent must be cleared upon authoritative completion",
+      );
 
       const resolvedRecord = await store.get(intent.clientRequestId);
       assert.strictEqual(resolvedRecord?.state, "RESOLVED_COMPLETED");
@@ -233,7 +249,7 @@ describe("Milestone 20-R.2 Durable Unresolved Payment Lifecycle & Recovery", () 
 describe("Milestone 20-R.3 Pre-Dispatch Reservation, Terminal States & Cross-Tab Safety", () => {
   function makeMockIntent(
     ownerUserId: string,
-    overrides?: Partial<DurableUnresolvedIntent>
+    overrides?: Partial<DurableUnresolvedIntent>,
   ): DurableUnresolvedIntent {
     const now = new Date().toISOString();
     return {
@@ -290,10 +306,18 @@ describe("Milestone 20-R.3 Pre-Dispatch Reservation, Terminal States & Cross-Tab
 
     // Active reservation MUST be cleared
     const activeResAfter = await store.getActiveReservation();
-    assert.strictEqual(activeResAfter, null, "Active reservation must be deleted upon terminal resolution");
+    assert.strictEqual(
+      activeResAfter,
+      null,
+      "Active reservation must be deleted upon terminal resolution",
+    );
 
     const activeIntentAfter = await store.getActive();
-    assert.strictEqual(activeIntentAfter, null, "getActive() must return null after terminal resolution");
+    assert.strictEqual(
+      activeIntentAfter,
+      null,
+      "getActive() must return null after terminal resolution",
+    );
 
     // Full intent record remains queryable by clientRequestId
     const record = await store.get(intent.clientRequestId);
@@ -322,7 +346,7 @@ describe("Milestone 20-R.3 Pre-Dispatch Reservation, Terminal States & Cross-Tab
           err.existingReservation.clientRequestId === intent1.clientRequestId
         );
       },
-      "Must throw ActiveReservationConflictError referencing the existing reservation"
+      "Must throw ActiveReservationConflictError referencing the existing reservation",
     );
 
     // Re-reserving the SAME clientRequestId is allowed (idempotent progression)
@@ -342,7 +366,12 @@ describe("Milestone 20-R.3 Pre-Dispatch Reservation, Terminal States & Cross-Tab
 
   it("P0-10: Fail-closed storage throws StorageUnavailableError when storage disabled", async () => {
     // When allowMemoryFallback = false (production default) and indexedDB is unavailable
-    const store = new DurableUnresolvedStore("user-alice-failclosed", "test-db-p10", undefined, false);
+    const store = new DurableUnresolvedStore(
+      "user-alice-failclosed",
+      "test-db-p10",
+      undefined,
+      false,
+    );
     const intent = makeMockIntent("user-alice-failclosed");
 
     await assert.rejects(
@@ -352,7 +381,7 @@ describe("Milestone 20-R.3 Pre-Dispatch Reservation, Terminal States & Cross-Tab
       (err: unknown) => {
         return err instanceof StorageUnavailableError;
       },
-      "Must fail closed and throw StorageUnavailableError when durable storage is unavailable"
+      "Must fail closed and throw StorageUnavailableError when durable storage is unavailable",
     );
 
     store.close();
@@ -445,7 +474,11 @@ describe("Milestone 20-R.3 Pre-Dispatch Reservation, Terminal States & Cross-Tab
     await store.updateProgress(intent.clientRequestId, "UNCERTAIN", undefined, 404, "Late 404");
 
     const active = await store.getActive();
-    assert.strictEqual(active, null, "Active reservation must remain cleared after terminal resolution");
+    assert.strictEqual(
+      active,
+      null,
+      "Active reservation must remain cleared after terminal resolution",
+    );
     const record = await store.get(intent.clientRequestId);
     assert.strictEqual(record?.state, "RESOLVED_COMPLETED");
     store.close();

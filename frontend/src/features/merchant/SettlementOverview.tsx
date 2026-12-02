@@ -14,7 +14,7 @@ export function SettlementOverview({ payments, onRefresh }: SettlementOverviewPr
   const received = payments.filter((p) => p.direction === "RECEIVED");
   const completed = received.filter((p) => p.state === "COMPLETED");
   const pending = received.filter((p) =>
-    ["PROCESSING", "PENDING_RECONCILIATION", "BANK_SETTLED_CENTRAL_PENDING"].includes(p.state)
+    ["PROCESSING", "PENDING_RECONCILIATION", "BANK_SETTLED_CENTRAL_PENDING"].includes(p.state),
   );
   const failed = received.filter((p) => ["FAILED", "REVERSED"].includes(p.state));
   const other = received.filter(
@@ -26,7 +26,7 @@ export function SettlementOverview({ payments, onRefresh }: SettlementOverviewPr
         "BANK_SETTLED_CENTRAL_PENDING",
         "FAILED",
         "REVERSED",
-      ].includes(p.state)
+      ].includes(p.state),
   );
 
   return (
@@ -36,7 +36,11 @@ export function SettlementOverview({ payments, onRefresh }: SettlementOverviewPr
         title="Settlement status"
         description="Outcomes in the latest 50 loaded records. These are payment states, not a separate payout schedule."
         action={
-          <Button variant="secondary" onClick={onRefresh} disabled={typeof navigator !== "undefined" && !navigator.onLine}>
+          <Button
+            variant="secondary"
+            onClick={onRefresh}
+            disabled={typeof navigator !== "undefined" && !navigator.onLine}
+          >
             <Icon name="activity" size={16} />
             Refresh
           </Button>
@@ -102,10 +106,18 @@ function SettlementGroup({
   const [open, setOpen] = useState(tone === "success" || tone === "warning");
   const { play } = useAudioEngine();
   const sentinelState =
-    tone === "success" ? "success" : tone === "warning" ? "warning" : tone === "error" ? "error" : "idle";
+    tone === "success"
+      ? "success"
+      : tone === "warning"
+        ? "warning"
+        : tone === "error"
+          ? "error"
+          : "idle";
 
   return (
-    <div className={`settlement-group settlement-group-${tone} rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden transition-colors hover:border-[var(--border-active)]`}>
+    <div
+      className={`settlement-group settlement-group-${tone} rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden transition-colors hover:border-[var(--border-active)]`}
+    >
       <button
         type="button"
         className="settlement-group-header w-full text-left"
@@ -121,7 +133,9 @@ function SettlementGroup({
           <span className="settlement-count font-mono tabular-nums">{count}</span>
         </span>
         <span className="settlement-description">{description}</span>
-        <span className={`inline-flex transition-transform duration-200 ${open ? "rotate-90" : ""}`}>
+        <span
+          className={`inline-flex transition-transform duration-200 ${open ? "rotate-90" : ""}`}
+        >
           <Icon name="chevron" size={16} />
         </span>
       </button>
@@ -137,9 +151,7 @@ function SettlementGroup({
             {payments.length === 0 ? (
               <p className="settlement-empty">No payments in this category.</p>
             ) : (
-              payments.map((p) => (
-                <MerchantPaymentRow key={p.id} payment={p} expanded />
-              ))
+              payments.map((p) => <MerchantPaymentRow key={p.id} payment={p} expanded />)
             )}
           </motion.div>
         )}

@@ -3,6 +3,7 @@ package telemetry
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -26,11 +27,11 @@ func TestTraceIDValidation(t *testing.T) {
 
 	invalidCases := []string{
 		"",
-		"4BF92F3577B34DA6A3CE929D0E0E4736",          // uppercase rejected
-		"4bf92f3577b34da6a3ce929d0e0e473",            // 31 chars
-		"4bf92f3577b34da6a3ce929d0e0e47366",          // 33 chars
-		"4bf92f3577b34da6a3ce929d0e0e473g",          // invalid hex char
-		"invalid-non-hex-characters-here!",           // non-hex string
+		"4BF92F3577B34DA6A3CE929D0E0E4736",  // uppercase rejected
+		"4bf92f3577b34da6a3ce929d0e0e473",   // 31 chars
+		"4bf92f3577b34da6a3ce929d0e0e47366", // 33 chars
+		"4bf92f3577b34da6a3ce929d0e0e473g",  // invalid hex char
+		"invalid-non-hex-characters-here!",  // non-hex string
 	}
 
 	for _, tc := range invalidCases {
@@ -407,8 +408,8 @@ func TestTraceStore_PostgresPersistenceAndRetrieval(t *testing.T) {
 }
 
 type flusherSpyResponseWriter struct {
-	header http.Header
-	status int
+	header  http.Header
+	status  int
 	flushed bool
 }
 
@@ -525,3 +526,197 @@ func TestSpanDTO_JSONSerialization_Gate4Contracts(t *testing.T) {
 	}
 }
 
+func TestTruncateString_PreservesUTF8Boundaries(t *testing.T) {
+	// "₹" is 3 bytes in UTF-8 (0xE2 0x82 0xB9). Slicing mid-rune must back up cleanly.
+	input := "ab₹cd"
+	got := truncateString(input, 4)
+	if got != "ab" {
+		t.Fatalf("truncateString(%q, 4) = %q, want %q", input, got, "ab")
+	}
+	if exact := truncateString(input, 5); exact != "ab₹" {
+		t.Fatalf("truncateString(%q, 5) = %q, want %q", input, exact, "ab₹")
+	}
+}
+
+type fakeTraceRow struct {
+	spanID       string
+	parentSpanID *string
+	serviceName  string
+	spanName     string
+	spanKind     string
+	startTime    time.Time
+	endTime      time.Time
+	durationMs   int64
+	statusCode   string
+	attrBytes    []byte
+	linksBytes   []byte
+	scanErr      error
+}
+
+type fakeTraceRows struct {
+	rows   []fakeTraceRow
+	idx    int
+	iterEr error
+	closed bool
+}
+
+func (f *fakeTraceRows) Close()     { f.closed = true }
+func (f *fakeTraceRows) Err() error { return f.iterEr }
+func (f *fakeTraceRows) Next() bool {
+	if f.idx >= len(f.rows) {
+		return false
+	}
+	f.idx++
+	return true
+}
+func (f *fakeTraceRows) Scan(dest ...any) error {
+	row := f.rows[f.idx-1]
+	if row.scanErr != nil {
+		return row.scanErr
+	}
+	*dest[0].(*string) = row.spanID
+	*dest[1].(**string) = row.parentSpanID
+	*dest[2].(*string) = row.serviceName
+	*dest[3].(*string) = row.spanName
+	*dest[4].(*string) = row.spanKind
+	*dest[5].(*time.Time) = row.startTime
+	*dest[6].(*time.Time) = row.endTime
+	*dest[7].(*int64) = row.durationMs
+	*dest[8].(*string) = row.statusCode
+	*dest[9].(*[]byte) = row.attrBytes
+	*dest[10].(*[]byte) = row.linksBytes
+	return nil
+}
+
+func TestGetTrace_SemanticsAndFailurePaths(t *testing.T) {
+	traceID := "0123456789abcdef0123456789abcdef"
+	start := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	end := start.Add(25 * time.Millisecond)
+
+	validRow := fakeTraceRow{
+		spanID:      "0123456789abcdef",
+		serviceName: "api",
+		spanName:    "POST /payments",
+		spanKind:    "SERVER",
+		startTime:   start,
+		endTime:     end,
+		durationMs:  25,
+		statusCode:  "OK",
+		attrBytes:   []byte(`{"bank":"BANK-A"}`),
+		linksBytes:  []byte(`[{"traceId":"fedcba9876543210fedcba9876543210","spanId":"1111111111111111"}]`),
+	}
+
+	t.Run("valid trace", func(t *testing.T) {
+		rows := &fakeTraceRows{rows: []fakeTraceRow{validRow}}
+		store := &TraceStore{
+			querySpans: func(context.Context, string) (traceRows, error) { return rows, nil },
+		}
+		resp, err := store.GetTrace(context.Background(), traceID)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if resp.SourceStatus != "available" || len(resp.Spans) != 1 {
+			t.Fatalf("expected available with 1 span, got status=%s spans=%d", resp.SourceStatus, len(resp.Spans))
+		}
+		if resp.Spans[0].Attributes["bank"] != "BANK-A" {
+			t.Fatalf("unexpected attributes: %+v", resp.Spans[0].Attributes)
+		}
+		if len(resp.Spans[0].Links) != 1 || resp.Spans[0].Links[0].SpanID != "1111111111111111" {
+			t.Fatalf("unexpected links: %+v", resp.Spans[0].Links)
+		}
+		if !rows.closed {
+			t.Fatal("expected rows.Close() to be called")
+		}
+	})
+
+	t.Run("no trace data returns not_collected", func(t *testing.T) {
+		rows := &fakeTraceRows{rows: nil}
+		store := &TraceStore{
+			querySpans: func(context.Context, string) (traceRows, error) { return rows, nil },
+		}
+		resp, err := store.GetTrace(context.Background(), traceID)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if resp.SourceStatus != "not_collected" || len(resp.Spans) != 0 {
+			t.Fatalf("expected not_collected with 0 spans, got status=%s spans=%d", resp.SourceStatus, len(resp.Spans))
+		}
+	})
+
+	t.Run("query failure returns error instead of not_collected", func(t *testing.T) {
+		queryErr := errors.New("db connection reset")
+		store := &TraceStore{
+			querySpans: func(context.Context, string) (traceRows, error) { return nil, queryErr },
+		}
+		resp, err := store.GetTrace(context.Background(), traceID)
+		if !errors.Is(err, queryErr) {
+			t.Fatalf("expected wrapped queryErr, got resp=%v err=%v", resp, err)
+		}
+	})
+
+	t.Run("row scan failure does not return partial available trace", func(t *testing.T) {
+		scanErr := errors.New("corrupt scan column")
+		rows := &fakeTraceRows{rows: []fakeTraceRow{
+			validRow,
+			{spanID: "bad", scanErr: scanErr},
+		}}
+		store := &TraceStore{
+			querySpans: func(context.Context, string) (traceRows, error) { return rows, nil },
+		}
+		resp, err := store.GetTrace(context.Background(), traceID)
+		if !errors.Is(err, scanErr) || resp != nil {
+			t.Fatalf("expected scanErr with nil resp, got resp=%v err=%v", resp, err)
+		}
+	})
+
+	t.Run("query iteration failure does not return partial available trace", func(t *testing.T) {
+		iterErr := errors.New("cursor truncated mid-stream")
+		rows := &fakeTraceRows{rows: []fakeTraceRow{validRow}, iterEr: iterErr}
+		store := &TraceStore{
+			querySpans: func(context.Context, string) (traceRows, error) { return rows, nil },
+		}
+		resp, err := store.GetTrace(context.Background(), traceID)
+		if !errors.Is(err, iterErr) || resp != nil {
+			t.Fatalf("expected iterErr with nil resp, got resp=%v err=%v", resp, err)
+		}
+	})
+
+	t.Run("malformed stored attributes fails closed", func(t *testing.T) {
+		badAttrRow := validRow
+		badAttrRow.attrBytes = []byte("{broken-json")
+		rows := &fakeTraceRows{rows: []fakeTraceRow{badAttrRow}}
+		store := &TraceStore{
+			querySpans: func(context.Context, string) (traceRows, error) { return rows, nil },
+		}
+		resp, err := store.GetTrace(context.Background(), traceID)
+		if err == nil || !strings.Contains(err.Error(), "decode trace span attributes") || resp != nil {
+			t.Fatalf("expected attribute decode error with nil resp, got resp=%v err=%v", resp, err)
+		}
+	})
+
+	t.Run("malformed stored links fails closed", func(t *testing.T) {
+		badLinksRow := validRow
+		badLinksRow.linksBytes = []byte("[broken-json")
+		rows := &fakeTraceRows{rows: []fakeTraceRow{badLinksRow}}
+		store := &TraceStore{
+			querySpans: func(context.Context, string) (traceRows, error) { return rows, nil },
+		}
+		resp, err := store.GetTrace(context.Background(), traceID)
+		if err == nil || !strings.Contains(err.Error(), "decode trace span links") || resp != nil {
+			t.Fatalf("expected links decode error with nil resp, got resp=%v err=%v", resp, err)
+		}
+	})
+
+	t.Run("incomplete link object fails closed", func(t *testing.T) {
+		badLinkItem := validRow
+		badLinkItem.linksBytes = []byte(`[{"traceId":"fedcba9876543210fedcba9876543210","spanId":""}]`)
+		rows := &fakeTraceRows{rows: []fakeTraceRow{badLinkItem}}
+		store := &TraceStore{
+			querySpans: func(context.Context, string) (traceRows, error) { return rows, nil },
+		}
+		resp, err := store.GetTrace(context.Background(), traceID)
+		if err == nil || !strings.Contains(err.Error(), "missing traceId or spanId") || resp != nil {
+			t.Fatalf("expected missing link ID error with nil resp, got resp=%v err=%v", resp, err)
+		}
+	})
+}

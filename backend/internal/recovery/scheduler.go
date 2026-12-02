@@ -139,7 +139,6 @@ type Scheduler struct {
 	metrics    Metrics
 	sem        chan struct{}
 	startedAt  time.Time
-	mu         sync.Mutex
 	workerUUID uuid.UUID
 }
 

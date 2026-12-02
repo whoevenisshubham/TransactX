@@ -1,25 +1,36 @@
 sequenceDiagram
-    participant C as Customer
-    participant API as Go API (Coordinator)
+    participant C as Customer SPA
+    participant API as Go API Coordinator
     participant PG as Central PostgreSQL
-    participant B as Participant Bank
+    participant BA as Bank A (Source)
+    participant BB as Bank B (Destination)
     participant W as Recovery Worker
 
-    C->>API: POST /payments (Idempotency-Key)
-    API->>PG: Create payment + durable saga state
-    API->>B: HOLD / PROVISIONAL_CREDIT (deterministic op_id)
-    Note over API,B: Response lost / timeout
-    API-->>C: 202 / PENDING_RECONCILIATION
-    W->>PG: Claim stale recovery job (lease + epoch)
-    W->>B: GetOperationStatus(op_id)
-    alt Bank confirmed settled
-        B-->>W: SETTLED
-        W->>PG: Repair central ledger -> COMPLETED
-    else Definite failure
-        B-->>W: FAILED
-        W->>B: Release / Reverse hold
-        W->>PG: Mark REVERSED / FAILED
-    else Still unknown
-        B-->>W: UNKNOWN
-        W->>PG: Retain PENDING_RECONCILIATION
+    C->>API: POST /api/payments (Idempotency-Key, X-Request-ID)
+    API->>PG: Advisory lock (user_id, key) + INSERT payments & idempotency_records
+    API->>BA: HOLD (op_id = SHA1(payment_id, "hold"))
+    BA-->>API: 200 HELD
+    API->>BB: PROVISIONAL_CREDIT (op_id = SHA1(payment_id, "provisional-credit"))
+    Note over API,BB: Wire timeout / dropped reply
+    API->>PG: Update state = PENDING_RECONCILIATION + schedule recovery_job
+    API-->>C: 202 Accepted (PENDING_RECONCILIATION)
+
+    loop Periodic Scan & Claim
+        W->>PG: DiscoverStale + ClaimDue (FOR UPDATE SKIP LOCKED, increment lease_epoch)
+        W->>PG: Insert recovery_attempts (lease_owner, lease_epoch)
+        W->>BB: GET /v1/operations/{op_id} + presence check
+        alt Bank confirmed PROVISIONAL_CREDIT settled
+            BB-->>W: SETTLED
+            W->>BA: CONFIRM_HOLD(confirm_op_id)
+            W->>BB: FINALIZE_CREDIT(finalize_op_id)
+            W->>PG: Resume -> settle central double-entry ledger -> COMPLETED
+            W->>PG: CompleteAttempt (update recovery_jobs/attempts if lease_epoch matches)
+        else Bank reports definite failure
+            BB-->>W: FAILED
+            W->>BA: RELEASE_HOLD(release_op_id)
+            W->>PG: Transition -> FAILED (or retain PENDING_RECONCILIATION if compensation fails) + CompleteAttempt
+        else Bank unreachable / unknown
+            BB-->>W: Timeout / 503
+            W->>PG: Retain PENDING_RECONCILIATION, schedule backoff retry
+        end
     end
