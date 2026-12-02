@@ -12,6 +12,7 @@ $scriptsDir = Join-Path $root "scripts"
 $supervisorPidFile = Join-Path $logsDir "supervisor.pid"
 $supervisorStopFile = Join-Path $logsDir "supervisor.stop"
 $stagingPidsFile = Join-Path $logsDir "staging-pids.json"
+$stagingDescendantsFile = Join-Path $logsDir "staging-descendants.json"
 $supervisorLockFile = Join-Path $logsDir "supervisor.lock"
 
 . (Join-Path $scriptsDir "lib\supervisor-ack.ps1")
@@ -21,7 +22,7 @@ New-Item -ItemType Directory -Force -Path $logsDir | Out-Null
 if ([string]::IsNullOrWhiteSpace($LockToken)) {
     $LockToken = [System.Guid]::NewGuid().ToString("N")
 }
-Claim-SupervisorLockOwnership -LockFile $supervisorLockFile -PidFile $supervisorPidFile -OwnerPid $PID -ExpectedToken $LockToken | Out-Null
+Claim-SupervisorLockOwnership -LockFile $supervisorLockFile -PidFile $supervisorPidFile -OwnerPid $PID -ExpectedToken $LockToken -StagingPidsFile $stagingPidsFile -DescendantsFile $stagingDescendantsFile | Out-Null
 
 $serviceConfigs = [ordered]@{
     "bank-a" = @{ Script = "run-bank-a.ps1"; Name = "Bank A" }
@@ -32,6 +33,7 @@ $serviceConfigs = [ordered]@{
 }
 
 $runningProcs = @{}
+$descendantPids = @{}
 
 function Start-ManagedService {
     param([string]$Key)
@@ -77,6 +79,11 @@ try {
     # 5. Initial start
     foreach ($key in $serviceConfigs.Keys) {
         $runningProcs[$key] = Start-ManagedService -Key $key
+        if ($runningProcs[$key]) {
+            $descendantPids[$key] = @(Get-DescendantProcessIds -RootPid $runningProcs[$key].Id)
+        } else {
+            $descendantPids[$key] = @()
+        }
     }
 
     # Supervision loop
@@ -88,34 +95,26 @@ try {
         }
 
         $pidMap = @{}
+        $descMap = @{}
         foreach ($key in $serviceConfigs.Keys) {
             if (Test-Path $supervisorStopFile) {
                 break
             }
 
             $stopFile = Join-Path $logsDir "$key.stop"
-            $proc = $runningProcs[$key]
-            $isAlive = ($null -ne $proc) -and (-not $proc.HasExited)
+            $stopRequested = (Test-Path $stopFile)
+            Invoke-SupervisedServiceStep -Key $key -RunningProcs $runningProcs -DescendantPids $descendantPids -StopRequested $stopRequested -StartServiceCallback { param($svcKey) Start-ManagedService -Key $svcKey } | Out-Null
 
-            if (Test-Path $stopFile) {
-                if ($isAlive) {
-                    Write-Host "[SUPERVISOR] Stop flag detected for $key, stopping PID $($proc.Id)..."
-                    try {
-                        Stop-ProcessTreeAndVerify -ProcessId $proc.Id -TimeoutSeconds 5 | Out-Null
-                    } catch {
-                        [Console]::Error.WriteLine("[SUPERVISOR] Warning stopping $($key): $_")
-                    }
-                    $runningProcs[$key] = $null
-                }
-            } else {
-                if (-not $isAlive) {
-                    Write-Host "[SUPERVISOR] Service $key not running, launching..."
-                    $runningProcs[$key] = Start-ManagedService -Key $key
-                }
+            $curProc = $runningProcs[$key]
+            $curDesc = if ($descendantPids.ContainsKey($key)) { @($descendantPids[$key] | Where-Object { Test-LiveProcessId -ProcessId $_ }) } else { @() }
+            if ($curProc -and (-not $curProc.HasExited)) {
+                $pidMap[$key] = $curProc.Id
+            } elseif ($curDesc.Count -gt 0) {
+                # Retain live orphaned descendant PID so stop/startup never treats child as dead.
+                $pidMap[$key] = $curDesc[0]
             }
-
-            if ($runningProcs[$key] -and (-not $runningProcs[$key].HasExited)) {
-                $pidMap[$key] = $runningProcs[$key].Id
+            if ($curDesc.Count -gt 0) {
+                $descMap[$key] = @($curDesc)
             }
         }
 
@@ -124,28 +123,48 @@ try {
         }
 
         $pidMap | ConvertTo-Json | Set-Content $stagingPidsFile
+        $descMap | ConvertTo-Json | Set-Content $stagingDescendantsFile
         Start-Sleep -Seconds 2
     }
 } finally {
     Write-Host "[SUPERVISOR] Shutting down all managed services..."
-    $allChildrenStopped = $true
-    foreach ($p in $runningProcs.Values) {
-        if ($p -and (-not $p.HasExited)) {
-            Write-Host "[SUPERVISOR] Terminating process PID $($p.Id) and tree..."
+    $unresolvedPids = @{}
+    $unresolvedDescs = @{}
+    foreach ($key in $serviceConfigs.Keys) {
+        $p = $runningProcs[$key]
+        $knownDesc = if ($descendantPids.ContainsKey($key)) { @($descendantPids[$key]) } else { @() }
+        $procAlive = ($null -ne $p) -and (-not $p.HasExited)
+        $liveDescBefore = @((Get-DescendantProcessIds -RootPid $(if ($p) { $p.Id } else { 0 }) -SeedPids $knownDesc) | Where-Object { Test-LiveProcessId -ProcessId $_ })
+        if ($procAlive -or $liveDescBefore.Count -gt 0) {
+            $targetPid = if ($p) { $p.Id } else { $liveDescBefore[0] }
+            Write-Host "[SUPERVISOR] Terminating $key (PID $targetPid and descendants)..."
             try {
-                Stop-ProcessTreeAndVerify -ProcessId $p.Id -TimeoutSeconds 5 | Out-Null
+                Stop-ProcessTreeAndVerify -ProcessId $targetPid -KnownDescendantPids $liveDescBefore -TimeoutSeconds 5 | Out-Null
             } catch {
-                $allChildrenStopped = $false
-                [Console]::Error.WriteLine("[SUPERVISOR] Failed to verify termination of child PID $($p.Id): $_")
+                [Console]::Error.WriteLine("[SUPERVISOR] Failed to verify termination of $key (PID $targetPid): $_")
+            }
+
+            $rootStillAlive = ($null -ne $p) -and (-not $p.HasExited)
+            $descStillAlive = @((Get-DescendantProcessIds -RootPid $(if ($p) { $p.Id } else { 0 }) -SeedPids $liveDescBefore) | Where-Object { Test-LiveProcessId -ProcessId $_ })
+            if ($rootStillAlive) {
+                $unresolvedPids[$key] = $p.Id
+            } elseif ($descStillAlive.Count -gt 0) {
+                $unresolvedPids[$key] = $descStillAlive[0]
+            }
+            if ($descStillAlive.Count -gt 0) {
+                $unresolvedDescs[$key] = @($descStillAlive)
             }
         }
     }
-    if ($allChildrenStopped) {
-        Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $PID -OwnerToken $LockToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -StagingPidsFile $stagingPidsFile | Out-Null
+
+    if ($unresolvedPids.Count -eq 0 -and $unresolvedDescs.Count -eq 0) {
+        Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $PID -OwnerToken $LockToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -StagingPidsFile $stagingPidsFile -DescendantsFile $stagingDescendantsFile | Out-Null
         Write-Host "[SUPERVISOR] Supervisor stopped and clean-up complete."
     } else {
-        # Release PID/lock if this supervisor is exiting, but keep staging-pids.json so stop-local-staging.ps1 can still inspect remaining children.
-        Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $PID -OwnerToken $LockToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile | Out-Null
-        Write-Host "[SUPERVISOR] Supervisor exiting with unverified child termination; preserved $stagingPidsFile."
+        # Persist ONLY unresolved children so subsequent stop/start MUST recover or block before proceeding.
+        $unresolvedPids | ConvertTo-Json | Set-Content -Path $stagingPidsFile -Encoding UTF8
+        $unresolvedDescs | ConvertTo-Json | Set-Content -Path $stagingDescendantsFile -Encoding UTF8
+        Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $PID -OwnerToken $LockToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -PreserveChildTracking | Out-Null
+        Write-Host "[SUPERVISOR] Supervisor exiting with unresolved children; preserved $stagingPidsFile."
     }
 }

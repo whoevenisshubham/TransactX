@@ -157,7 +157,176 @@ try {
     Assert-True ($acquiredToken -eq "fresh-token") "Stale lock with dead PID must be replaced safely"
     Release-SupervisorOwnershipFiles -LockFile $lock10 -OwnerPid $PID -OwnerToken "fresh-token" -PidFile $pid10 | Out-Null
 
-    Write-Host "start-local-staging lock, ownership, and acknowledgement regression tests passed (10/10)."
+    # 11. Major C: Invoke-SupervisedServiceStep retains live process reference when stop fails,
+    # refuses duplicate launch while original is alive, and clears reference on retry success.
+    $svcProc = Start-Process powershell.exe -ArgumentList "-NoProfile", "-Command", "Start-Sleep -Seconds 20" -PassThru -WindowStyle Hidden
+    $relaunchCount = 0
+    $runningMap = @{ "api" = $svcProc }
+    $descMap = @{ "api" = @() }
+    try {
+        $failStopHook = { param($rootId, $descIds) throw "simulated termination failure" }
+        $step1 = Invoke-SupervisedServiceStep -Key "api" -RunningProcs $runningMap -DescendantPids $descMap -StopRequested $true -StopTimeoutSeconds 0.5 -TerminateHook $failStopHook -StartServiceCallback { $relaunchCount++; $null }
+        Assert-True ($step1 -eq "stop_failed_retained") "Failed termination must return stop_failed_retained, got $step1"
+        Assert-True ($null -ne $runningMap["api"] -and $runningMap["api"].Id -eq $svcProc.Id) "Failed termination must retain live process reference"
+
+        # Removing stop flag while original process is still alive must NOT spawn a replacement
+        $step2 = Invoke-SupervisedServiceStep -Key "api" -RunningProcs $runningMap -DescendantPids $descMap -StopRequested $false -StartServiceCallback { $relaunchCount++; $null }
+        Assert-True ($step2 -eq "running" -and $relaunchCount -eq 0) "Supervisor must not relaunch while original process is still alive"
+
+        # Retry stop without failing hook succeeds and clears reference
+        $step3 = Invoke-SupervisedServiceStep -Key "api" -RunningProcs $runningMap -DescendantPids $descMap -StopRequested $true -StopTimeoutSeconds 5 -StartServiceCallback { $relaunchCount++; $null }
+        Assert-True ($step3 -eq "stopped") "Retry stop should succeed and return stopped, got $step3"
+        Assert-True ($null -eq $runningMap["api"]) "Successful stop must clear runningProcs reference"
+    } finally {
+        if ($svcProc -and (-not $svcProc.HasExited)) {
+            Stop-Process -Id $svcProc.Id -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    # 12. Major D: Dead supervisor with live children in staging-pids.json:
+    # failed recovery blocks startup & preserves manifest; successful recovery cleans up & blocks second stack.
+    $recDir = Join-Path $tempDir "recovery"
+    New-Item -ItemType Directory -Force -Path $recDir | Out-Null
+    $recLock = Join-Path $recDir "supervisor.lock"
+    $recPid = Join-Path $recDir "supervisor.pid"
+    $recStaging = Join-Path $recDir "staging-pids.json"
+    $orphanChild = Start-Process powershell.exe -ArgumentList "-NoProfile", "-Command", "Start-Sleep -Seconds 20" -PassThru -WindowStyle Hidden
+    try {
+        "999998" | Set-Content $recPid
+        @{ "api" = $orphanChild.Id } | ConvertTo-Json | Set-Content $recStaging
+
+        # Failed recovery leaves child alive, preserves staging-pids.json, and blocks Acquire-SupervisorLock
+        $failedRecoveryBlocked = $false
+        try {
+            Acquire-SupervisorLock -LockFile $recLock -PidFile $recPid -OwnerPid $PID -OwnerToken "new-gen" -StagingPidsFile $recStaging -TerminateHook { param($id, $d) throw "cannot kill orphan" } | Out-Null
+        } catch {
+            $failedRecoveryBlocked = ($_.Exception.Message -match "failed to recover unresolved staging children")
+        }
+        Assert-True $failedRecoveryBlocked "Acquire-SupervisorLock must block new startup when unresolved children recovery fails"
+        Assert-True (Test-Path $recStaging) "Failed recovery must preserve staging-pids.json"
+        Assert-True (-not (Test-Path $recLock)) "Failed recovery must not grant new supervisor lock"
+
+        # Successful recovery stops lingering child, clears old staging-pids.json, acquires lock, and blocks second stack
+        $tokRec = Acquire-SupervisorLock -LockFile $recLock -PidFile $recPid -OwnerPid $PID -OwnerToken "new-gen" -StagingPidsFile $recStaging
+        Assert-True ($tokRec -eq "new-gen") "Successful recovery must grant ownership token"
+        Assert-True (-not (Test-LiveProcessId -ProcessId $orphanChild.Id)) "Successful recovery must terminate orphaned child process"
+        Assert-True (-not (Test-Path $recStaging)) "Successful recovery must clear resolved old staging-pids.json"
+
+        $secondBlocked = $false
+        try {
+            Acquire-SupervisorLock -LockFile $recLock -PidFile $recPid -OwnerPid 999997 -OwnerToken "second-gen" -StagingPidsFile $recStaging | Out-Null
+        } catch {
+            $secondBlocked = ($_.Exception.Message -match "already held by active PID")
+        }
+        Assert-True $secondBlocked "Second concurrent stack must be blocked after recovery lock is acquired"
+        Release-SupervisorOwnershipFiles -LockFile $recLock -OwnerPid $PID -OwnerToken "new-gen" -PidFile $recPid -StagingPidsFile $recStaging | Out-Null
+    } finally {
+        if ($orphanChild -and (-not $orphanChild.HasExited)) {
+            Stop-Process -Id $orphanChild.Id -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    # 13. Descendant verification when wrapper process exits early leaving orphaned grandchild alive.
+    $orphanPidFile = Join-Path $tempDir "orphan-grandchild.pid"
+    $escapedOrphanPidFile = $orphanPidFile -replace "'", "''"
+    $wrapperCmd = "`$c = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 25' -PassThru -WindowStyle Hidden; `$c.Id | Set-Content '$escapedOrphanPidFile'; exit 0"
+    $wrapperProc = Start-Process powershell.exe -ArgumentList "-NoProfile", "-Command", $wrapperCmd -PassThru -WindowStyle Hidden
+    $wrapperProc.WaitForExit(5000) | Out-Null
+    $waitDeadline = [datetime]::UtcNow.AddSeconds(5)
+    while ((-not (Test-Path $orphanPidFile)) -and ([datetime]::UtcNow -lt $waitDeadline)) {
+        Start-Sleep -Milliseconds 50
+    }
+    Assert-True (Test-Path $orphanPidFile) "Test setup failed to record spawned grandchild PID"
+    [int]$orphanPid = [int]((Get-Content $orphanPidFile -Raw).Trim())
+    try {
+        Assert-True (Test-LiveProcessId -ProcessId $orphanPid) "Orphaned grandchild should remain live after wrapper exits"
+        $stoppedTree = Stop-ProcessTreeAndVerify -ProcessId $wrapperProc.Id -KnownDescendantPids @($orphanPid) -TimeoutSeconds 5
+        Assert-True $stoppedTree "Stop-ProcessTreeAndVerify must stop orphaned descendant even when wrapper exited"
+        Assert-True (-not (Test-LiveProcessId -ProcessId $orphanPid)) "Orphaned grandchild must be terminated after Stop-ProcessTreeAndVerify"
+    } finally {
+        if (Test-LiveProcessId -ProcessId $orphanPid) {
+            Stop-Process -Id $orphanPid -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    # 14. Launcher vs Supervisor PID role distinction and generational stop cleanup fence.
+    $genDir = Join-Path $tempDir "generation"
+    New-Item -ItemType Directory -Force -Path $genDir | Out-Null
+    $genLock = Join-Path $genDir "supervisor.lock"
+    $genPid = Join-Path $genDir "supervisor.pid"
+    $genStop = Join-Path $genDir "supervisor.stop"
+    $genStaging = Join-Path $genDir "staging-pids.json"
+    # Lock held in 'launcher' role with $PID must NEVER return $PID in Get-LockTrackedSupervisorPids
+    Acquire-SupervisorLock -LockFile $genLock -PidFile $genPid -OwnerPid $PID -OwnerToken "gen1-token" -Role "launcher" -StagingPidsFile $genStaging | Out-Null
+    $supPidsWhileLaunching = @(Get-LockTrackedSupervisorPids -PidFile $genPid -LockFile $genLock -ExpectedToken "gen1-token")
+    Assert-True ($supPidsWhileLaunching.Count -eq 0) "Launcher PID must NEVER be treated as supervisor PID"
+
+    # Once claimed by supervisor role, Get-LockTrackedSupervisorPids returns supervisor PID
+    $fakeSup = Start-Process powershell.exe -ArgumentList "-NoProfile", "-Command", "Start-Sleep -Seconds 20" -PassThru -WindowStyle Hidden
+    try {
+        Claim-SupervisorLockOwnership -LockFile $genLock -PidFile $genPid -OwnerPid $fakeSup.Id -ExpectedToken "gen1-token" -StagingPidsFile $genStaging | Out-Null
+        $supPidsAfterClaim = @(Get-LockTrackedSupervisorPids -PidFile $genPid -LockFile $genLock -ExpectedToken "gen1-token")
+        Assert-True ($supPidsAfterClaim -contains $fakeSup.Id) "Supervisor PID must be tracked after claim"
+
+        # Simulate newer live generation acquiring lock before old stop cleanup runs: old cleanup must preserve newer files
+        $newGenProc = Start-Process powershell.exe -ArgumentList "-NoProfile", "-Command", "Start-Sleep -Seconds 20" -PassThru -WindowStyle Hidden
+        try {
+            Stop-Process -Id $fakeSup.Id -Force -ErrorAction SilentlyContinue
+            $fakeSup.WaitForExit(3000) | Out-Null
+            Acquire-SupervisorLock -LockFile $genLock -PidFile $genPid -OwnerPid $newGenProc.Id -OwnerToken "gen2-token" -Role "supervisor" -StagingPidsFile $genStaging | Out-Null
+            "stop" | Set-Content $genStop
+            $cleanupOld = Complete-StopScriptOwnershipCleanup -LockFile $genLock -StoppedToken "gen1-token" -PidFile $genPid -StopFile $genStop -StagingPidsFile $genStaging -LogsDir $genDir
+            Assert-True (-not $cleanupOld) "Complete-StopScriptOwnershipCleanup must return false when a newer live generation owns lock"
+            Assert-True (Test-Path $genLock) "Shutdown cleanup must not delete newer live generation's lock"
+            Release-SupervisorOwnershipFiles -LockFile $genLock -OwnerPid $newGenProc.Id -OwnerToken "gen2-token" -PidFile $genPid -StopFile $genStop -StagingPidsFile $genStaging | Out-Null
+        } finally {
+            if ($newGenProc -and (-not $newGenProc.HasExited)) {
+                Stop-Process -Id $newGenProc.Id -Force -ErrorAction SilentlyContinue
+            }
+        }
+    } finally {
+        if ($fakeSup -and (-not $fakeSup.HasExited)) {
+            Stop-Process -Id $fakeSup.Id -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    # 15. Mutex-serialized concurrent stale-lock reclamation: two parallel processes race Acquire-SupervisorLock;
+    # strictly one acquires and the second is blocked cleanly without deleting the winner's new lock.
+    $raceDir = Join-Path $tempDir "mutex-race"
+    New-Item -ItemType Directory -Force -Path $raceDir | Out-Null
+    $raceLock = Join-Path $raceDir "supervisor.lock"
+    $racePid = Join-Path $raceDir "supervisor.pid"
+    '{"pid":999996,"role":"supervisor","token":"dead-race","createdAt":"2026-01-01T00:00:00Z"}' | Set-Content $raceLock
+    $ackLibEsc = (Join-Path $scriptsDir "lib\supervisor-ack.ps1") -replace "'", "''"
+    $raceLockEsc = $raceLock -replace "'", "''"
+    $racePidEsc = $racePid -replace "'", "''"
+    $out1 = Join-Path $raceDir "racer1.txt"
+    $out2 = Join-Path $raceDir "racer2.txt"
+    $racerScript = {
+        param($tok, $outPath)
+        ". '$ackLibEsc'; try { Acquire-SupervisorLock -LockFile '$raceLockEsc' -PidFile '$racePidEsc' -OwnerPid `$PID -OwnerToken '$tok' | Out-Null; 'WON' | Set-Content '$outPath'; Start-Sleep -Seconds 3 } catch { 'LOST' | Set-Content '$outPath' }"
+    }
+    $c1 = (& $racerScript "racer-1" ($out1 -replace "'", "''"))
+    $c2 = (& $racerScript "racer-2" ($out2 -replace "'", "''"))
+    $p1 = Start-Process powershell.exe -ArgumentList "-NoProfile", "-Command", $c1 -PassThru -WindowStyle Hidden
+    $p2 = Start-Process powershell.exe -ArgumentList "-NoProfile", "-Command", $c2 -PassThru -WindowStyle Hidden
+    try {
+        $p1.WaitForExit(10000) | Out-Null
+        $p2.WaitForExit(10000) | Out-Null
+        $res1 = (Get-Content $out1 -Raw).Trim()
+        $res2 = (Get-Content $out2 -Raw).Trim()
+        $wins = @($res1, $res2 | Where-Object { $_ -eq "WON" }).Count
+        $losses = @($res1, $res2 | Where-Object { $_ -eq "LOST" }).Count
+        Assert-True ($wins -eq 1 -and $losses -eq 1) "Concurrent stale-lock race must produce exactly 1 winner and 1 loser (got r1=$res1, r2=$res2)"
+    } finally {
+        foreach ($rp in @($p1, $p2)) {
+            if ($rp -and (-not $rp.HasExited)) {
+                Stop-Process -Id $rp.Id -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    Write-Host "start-local-staging lock, ownership, child-tracking, and acknowledgement regression tests passed (15/15)."
 } finally {
     Remove-Item $tempDir -Recurse -Force -ErrorAction SilentlyContinue
 }

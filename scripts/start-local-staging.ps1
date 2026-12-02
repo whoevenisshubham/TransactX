@@ -35,9 +35,10 @@ if ($IncludeFrontend) {
     }
 }
 
-Clear-StaleSupervisorPidFile -PidFile $supervisorPidFile
 $ownerToken = [System.Guid]::NewGuid().ToString("N")
-Acquire-SupervisorLock -LockFile $supervisorLockFile -PidFile $supervisorPidFile -OwnerPid $PID -OwnerToken $ownerToken | Out-Null
+$stagingDescendantsFile = Join-Path $logsDir "staging-descendants.json"
+$startRole = if ($Foreground) { "supervisor" } else { "launcher" }
+Acquire-SupervisorLock -LockFile $supervisorLockFile -PidFile $supervisorPidFile -OwnerPid $PID -OwnerToken $ownerToken -Role $startRole -StagingPidsFile $stagingPidsFile -DescendantsFile $stagingDescendantsFile | Out-Null
 
 if ($Foreground) {
     Write-Host "Starting TransactX Local Staging Supervisor in foreground..."
@@ -47,7 +48,9 @@ if ($Foreground) {
     try {
         & "$scriptsDir\supervise-local-staging.ps1" @params
     } finally {
-        Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $PID -OwnerToken $ownerToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -StagingPidsFile $stagingPidsFile | Out-Null
+        $remaining = Get-UnresolvedStagingChildren -StagingPidsFile $stagingPidsFile -DescendantsFile $stagingDescendantsFile
+        $preserveTracking = ($remaining.Count -gt 0)
+        Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $PID -OwnerToken $ownerToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -StagingPidsFile $stagingPidsFile -DescendantsFile $stagingDescendantsFile -PreserveChildTracking:$preserveTracking | Out-Null
     }
 } else {
     Write-Host "Starting TransactX Local Staging Supervisor in background..."
@@ -67,17 +70,17 @@ if ($Foreground) {
         $ownerTargetPid = $PID
         if ($p) {
             $ownerTargetPid = $p.Id
-            if (-not $p.HasExited) {
-                try {
-                    Stop-ProcessTreeAndVerify -ProcessId $p.Id -TimeoutSeconds 5 | Out-Null
-                } catch {
-                    $childExited = $false
-                    throw "Supervisor startup failed ($($startupErr.Exception.Message)); cleanup also failed to verify termination of PID $($p.Id): $($_.Exception.Message)"
-                }
+            try {
+                Stop-ProcessTreeAndVerify -ProcessId $p.Id -TimeoutSeconds 5 | Out-Null
+            } catch {
+                $childExited = $false
+                throw "Supervisor startup failed ($($startupErr.Exception.Message)); cleanup also failed to verify termination of spawned supervisor PID $($p.Id): $($_.Exception.Message)"
             }
         }
         if ($childExited) {
-            Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $ownerTargetPid -LauncherPid $PID -OwnerToken $ownerToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -StagingPidsFile $stagingPidsFile | Out-Null
+            $remaining = Get-UnresolvedStagingChildren -StagingPidsFile $stagingPidsFile -DescendantsFile $stagingDescendantsFile
+            $preserveTracking = ($remaining.Count -gt 0)
+            Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $ownerTargetPid -LauncherPid $PID -OwnerToken $ownerToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -StagingPidsFile $stagingPidsFile -DescendantsFile $stagingDescendantsFile -PreserveChildTracking:$preserveTracking | Out-Null
         }
         throw $startupErr
     }
