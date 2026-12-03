@@ -305,7 +305,7 @@ function BlueprintCanvasSvg({
         transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}
         style={{ transformOrigin: "445px 165px" }}
       >
-        {/* Edges */}
+        {/* Edges (paths rendered below nodes) */}
         {blueprint.edges.map((edge, idx) => {
           const from = nodeMap.get(edge.from);
           const to = nodeMap.get(edge.to);
@@ -317,7 +317,6 @@ function BlueprintCanvasSvg({
           const mx = (x1 + x2) / 2;
           const my = (y1 + y2) / 2 - (idx % 2 === 0 ? 18 : -18);
           const connected = !focusId || edge.from === focusId || edge.to === focusId;
-          const labelW = Math.max(84, edge.label.length * 6 + 16);
 
           return (
             <g
@@ -341,26 +340,6 @@ function BlueprintCanvasSvg({
                   />
                 )}
               </path>
-              <rect
-                x={mx - labelW / 2}
-                y={my - 9}
-                width={labelW}
-                height="16"
-                rx="4"
-                fill="var(--bg-surface)"
-                stroke="var(--border-hairline)"
-                strokeWidth="0.8"
-              />
-              <text
-                x={mx}
-                y={my + 2}
-                textAnchor="middle"
-                className="font-mono"
-                fontSize="8.5"
-                fill="var(--text-secondary)"
-              >
-                {edge.label}
-              </text>
             </g>
           );
         })}
@@ -420,6 +399,52 @@ function BlueprintCanvasSvg({
               </text>
               <text x="14" y="45" className="font-mono" fontSize="9.5" fill="var(--text-tertiary)">
                 {node.sub}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Edge Labels (painted above lines & nodes so labels are never occluded) */}
+        {blueprint.edges.map((edge, idx) => {
+          const from = nodeMap.get(edge.from);
+          const to = nodeMap.get(edge.to);
+          if (!from || !to) return null;
+          const x1 = from.x + from.w / 2;
+          const y1 = from.y + from.h / 2;
+          const x2 = to.x + to.w / 2;
+          const y2 = to.y + to.h / 2;
+          const mx = (x1 + x2) / 2;
+          const my = (y1 + y2) / 2 - (idx % 2 === 0 ? 18 : -18);
+          const lx = mx;
+          const ly = (y1 + 2 * my + y2) / 4;
+          const connected = !focusId || edge.from === focusId || edge.to === focusId;
+          const labelW = Math.max(84, edge.label.length * 6.4 + 18);
+
+          return (
+            <g
+              key={`${edge.from}-${edge.to}-label`}
+              className="pointer-events-none"
+              style={{ opacity: connected ? 1 : 0.25, transition: "opacity 180ms" }}
+            >
+              <rect
+                x={lx - labelW / 2}
+                y={ly - 9}
+                width={labelW}
+                height="16"
+                rx="4"
+                fill="var(--bg-surface)"
+                stroke="var(--border-hairline)"
+                strokeWidth="0.8"
+              />
+              <text
+                x={lx}
+                y={ly + 2}
+                textAnchor="middle"
+                className="font-mono"
+                fontSize="8.5"
+                fill="var(--text-secondary)"
+              >
+                {edge.label}
               </text>
             </g>
           );

@@ -1977,9 +1977,41 @@ test.describe("M20-R.3: Unresolved Payment Lifecycle, Dispatch Reservation & Ter
     await expect(page.getByRole("button", { name: "Retry saving outcome" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Try again safely" })).toHaveCount(0);
 
+    // Reloading after a failed terminal storage write preserves the local pending outcome recovery path
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Retry saving outcome" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try again safely" })).toHaveCount(0);
+
     // Retry local terminal persistence directly: does not call GET /idempotency or POST /payments again
     await page.getByRole("button", { name: "Retry saving outcome" }).click();
     await expect(page.getByText("Your balance is too low for this payment.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retry saving outcome" })).toHaveCount(0);
+    await expect(page.getByLabel("Recipient TransactX payment ID")).toBeEnabled();
+
+    const postRetryState = await page.evaluate(async () => {
+      return await new Promise<{ activeCount: number; resolvedState: string | null }>(
+        (resolve, reject) => {
+          const req = indexedDB.open("transactx-unresolved-intents", 2);
+          req.onerror = () => reject(req.error);
+          req.onsuccess = () => {
+            const db = req.result;
+            const tx = db.transaction(["active-reservations", "unresolved-intents"], "readonly");
+            const getActive = tx.objectStore("active-reservations").getAll();
+            const getIntents = tx.objectStore("unresolved-intents").getAll();
+            tx.onerror = () => reject(tx.error);
+            tx.oncomplete = () => {
+              const intents = (getIntents.result || []) as Array<{ state?: string }>;
+              resolve({
+                activeCount: (getActive.result || []).length,
+                resolvedState: intents[0]?.state ?? null,
+              });
+            };
+          };
+        },
+      );
+    });
+    expect(postRetryState.activeCount).toBe(0);
+    expect(postRetryState.resolvedState).toBe("RESOLVED_FAILED");
     expect(postCount).toBe(1);
     expect(idempotencyQueries).toBe(0);
   });
