@@ -2,8 +2,6 @@
 
 All screenshots in this directory were captured on **2026-12-02** directly from the live hosted Vercel Preview deployment of `feat/uiux-redesign` (`ae01110719f8a58db7897e48408e60d838397834`) at `https://transactx-frontend-git-feat-u-52c6cd-whoevenisshubhams-projects.vercel.app`, with exact viewport and provenance metadata tracked in [manifest.json](manifest.json).
 
-> **Demo data honesty note**: TransactX uses **simulated INR balances and test accounts** (`alice@transactx`, `store@transactx`). Authenticated workspace views (`customer-*`, `merchant-*`, `operator-*`) render responses from the live demo API, whereas `/showcase` presents read-only synthetic teaching scenarios (`192 synthetic records`) explicitly labeled as illustrative.
-
 ---
 
 ## Public Landing & Architecture Explorer

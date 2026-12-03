@@ -2,8 +2,8 @@
 
 ### Distributed payments, with a visible trail of evidence
 
-[![Release Validation CI](https://github.com/whoevenisshubham/TransactX/actions/workflows/release-validation.yml/badge.svg?branch=feat%2Fuiux-redesign)](https://github.com/whoevenisshubham/TransactX/actions/workflows/release-validation.yml)
-[![Auth & Provider Postgres CI](https://github.com/whoevenisshubham/TransactX/actions/workflows/auth-provider-postgres.yml/badge.svg?branch=feat%2Fuiux-redesign)](https://github.com/whoevenisshubham/TransactX/actions/workflows/auth-provider-postgres.yml)
+[![Release Validation CI](https://github.com/whoevenisshubham/TransactX/actions/workflows/release-validation.yml/badge.svg?branch=release%2Ftransactx-v2)](https://github.com/whoevenisshubham/TransactX/actions/workflows/release-validation.yml)
+[![Auth & Provider Postgres CI](https://github.com/whoevenisshubham/TransactX/actions/workflows/auth-provider-postgres.yml/badge.svg?branch=release%2Ftransactx-v2)](https://github.com/whoevenisshubham/TransactX/actions/workflows/auth-provider-postgres.yml)
 ![Go 1.27.4](https://img.shields.io/badge/Go-1.27.4-00ADD8?logo=go&logoColor=white)
 ![React 19 & TypeScript 7](https://img.shields.io/badge/React_19-TypeScript_7-3178C6?logo=react&logoColor=white)
 ![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)
@@ -18,9 +18,6 @@ TransactX is a simulated, fault-tolerant payment reliability platform built acro
 **[Canonical Architecture](docs/architecture.md)** ·
 **[Database Reference](docs/database.md)** ·
 **[Local Setup](docs/runbooks/local-development.md)**
-
-> [!NOTE]
-> **Branch & Hosting Status:** Production (`https://transactx-frontend.vercel.app`) and the Render API host (`https://transactx-demo-api.onrender.com`) track `release/transactx-v2`. The redesigned frontend (**Obsidian Carbon** dark + **Warm Editorial Alabaster** light) is deployed on the `feat/uiux-redesign` Vercel Preview ([PR #33](https://github.com/whoevenisshubham/TransactX/pull/33)); Render Auto-Deploy is disabled, so the backend enhancements stacked on `feat/uiux-redesign` and `chore/repository-professionalisation` remain staged pending PR review and release promotion.
 
 | Obsidian Carbon (Dark · `/` Desktop) | Warm Editorial Alabaster (Light · `/` Desktop) |
 | :---: | :---: |
@@ -60,9 +57,15 @@ Open **Explore demo** (`/demo`) on the hosted preview to switch between the shar
 
 ## System Architecture & Diagrams
 
-TransactX maintains an 8-diagram Mermaid architecture suite (`docs/diagrams/*.mmd`) with pre-rendered SVGs (`docs/diagrams/*.svg`):
+### System Architecture
 
-[![TransactX System Context Diagram](docs/diagrams/system-context.svg)](docs/diagrams/system-context.svg)
+![TransactX system architecture spanning React SPA, Go API, Bank A and Bank B services, PostgreSQL and recovery worker](docs/images/architecture-system.png)
+
+### Unknown-Outcome Recovery Sequence
+
+![TransactX unknown-outcome recovery sequence across coordinator, PostgreSQL, participant bank and recovery worker](docs/images/architecture-recovery.png)
+
+Additional Mermaid architecture specifications and rendered SVGs are maintained in `docs/diagrams/*.mmd`:
 
 | Diagram | Topic | Source | Rendered SVG |
 | --- | --- | --- | --- |
