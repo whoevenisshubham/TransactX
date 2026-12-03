@@ -173,12 +173,17 @@ try {
         }
     }
 
+    $supExitCode = 0
     if ($unresolvedEntries.Count -eq 0) {
         Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $PID -OwnerToken $LockToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -StagingPidsFile $stagingPidsFile | Out-Null
         Write-Host "[SUPERVISOR] Supervisor stopped and clean-up complete."
     } else {
         Write-StagingManifestAtomic -StagingPidsFile $stagingPidsFile -GenerationToken $LockToken -Services $unresolvedEntries
         Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $PID -OwnerToken $LockToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -PreserveChildTracking | Out-Null
-        Write-Host "[SUPERVISOR] Supervisor exiting with unresolved children; preserved $stagingPidsFile."
+        [Console]::Error.WriteLine("[SUPERVISOR] Supervisor exiting with unresolved children; preserved $stagingPidsFile.")
+        $supExitCode = 1
     }
+}
+if ($supExitCode -ne 0) {
+    exit $supExitCode
 }

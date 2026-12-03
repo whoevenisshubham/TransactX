@@ -413,7 +413,41 @@ try {
         }
     }
 
-    Write-Host "start-local-staging lock, ownership, child-tracking, and acknowledgement regression tests passed (16/16)."
+    # 17. Corrupt staging-pids.json blocks startup and preserves manifest; exited seed still discovers live child.
+    $corruptDir = Join-Path $tempDir "corrupt-manifest"
+    New-Item -ItemType Directory -Force -Path $corruptDir | Out-Null
+    $corruptLock = Join-Path $corruptDir "supervisor.lock"
+    $corruptPid = Join-Path $corruptDir "supervisor.pid"
+    $corruptStaging = Join-Path $corruptDir "staging-pids.json"
+    "{ not-valid-json" | Set-Content $corruptStaging
+    $corruptBlocked = $false
+    try {
+        Acquire-SupervisorLock -LockFile $corruptLock -PidFile $corruptPid -OwnerPid $PID -OwnerToken "corrupt-gen" -StagingPidsFile $corruptStaging | Out-Null
+    } catch {
+        $corruptBlocked = ($_.Exception.Message -match "unreadable or malformed")
+    }
+    Assert-True $corruptBlocked "Corrupt staging-pids.json must block Acquire-SupervisorLock"
+    Assert-True (Test-Path $corruptStaging) "Corrupt staging-pids.json must be preserved on blocked startup"
+
+    $seedChildFile = Join-Path $tempDir "exited-seed-child.pid"
+    $escSeedChildFile = $seedChildFile -replace "'", "''"
+    $seedCmd = "`$c = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 25' -PassThru -WindowStyle Hidden; `$c.Id | Set-Content '$escSeedChildFile'; exit 0"
+    $exitedSeedProc = Start-Process powershell.exe -ArgumentList "-NoProfile", "-Command", $seedCmd -PassThru -WindowStyle Hidden
+    $exitedSeedTicks = Get-ProcessCreationTicks -ProcessId $exitedSeedProc.Id
+    Assert-True ($exitedSeedProc.WaitForExit(5000)) "Exited seed setup process did not exit within 5 seconds"
+    $seedWait = [datetime]::UtcNow.AddSeconds(5)
+    while ((-not (Test-Path $seedChildFile)) -and ([datetime]::UtcNow -lt $seedWait)) { Start-Sleep -Milliseconds 50 }
+    Assert-True (Test-Path $seedChildFile) "Exited seed process failed to record child PID"
+    [int]$seedChildPid = [int]((Get-Content $seedChildFile -Raw).Trim())
+    try {
+        $seedObj = [pscustomobject]@{ Pid = [int]$exitedSeedProc.Id; CreatedTicks = [long]$exitedSeedTicks }
+        $traversed = @(Get-DescendantProcessIds -RootPid 0 -SeedEntries @($seedObj))
+        Assert-True ((@($traversed | Where-Object { $_.Pid -eq $seedChildPid }).Count) -eq 1) "Get-DescendantProcessIds must still traverse live children from an exited seed"
+    } finally {
+        Stop-ProcessTreeAndVerify -ProcessId $exitedSeedProc.Id -KnownDescendants @([pscustomobject]@{ Pid = $seedChildPid; CreatedTicks = 0 }) -TimeoutSeconds 5 | Out-Null
+    }
+
+    Write-Host "start-local-staging lock, ownership, child-tracking, and acknowledgement regression tests passed (17/17)."
 } finally {
     Remove-Item $tempDir -Recurse -Force -ErrorAction SilentlyContinue
 }

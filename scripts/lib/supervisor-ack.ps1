@@ -243,6 +243,7 @@ function Get-DescendantProcessIds {
     }
 
     $observed = @{} # int pid -> long CreatedTicks
+    $seedTicksMap = @{} # int pid -> long CreatedTicks for exited seeds whose live children may still run
     $queue = New-Object "System.Collections.Generic.Queue[int]"
 
     # Validate RootPid identity before expanding from live/exited RootPid.
@@ -265,21 +266,28 @@ function Get-DescendantProcessIds {
         $seed = ConvertTo-ProcessMetaEntry -Item $rawSeed
         if ($null -eq $seed) { continue }
         if ($seed.Pid -eq $RootPid) { continue }
-        if (-not $procById.ContainsKey($seed.Pid)) { continue }
-        $liveSeedTicks = [long]$procById[$seed.Pid]
-        if ($seed.CreatedTicks -gt 0 -and $liveSeedTicks -gt 0 -and ([math]::Abs($liveSeedTicks - $seed.CreatedTicks) -gt 10000000)) {
-            # Seed PID was recycled by the OS; skip unrelated process.
-            continue
-        }
-        if (-not $observed.ContainsKey($seed.Pid)) {
-            $observed[$seed.Pid] = $liveSeedTicks
-            $queue.Enqueue($seed.Pid)
+        if ($procById.ContainsKey($seed.Pid)) {
+            $liveSeedTicks = [long]$procById[$seed.Pid]
+            if ($seed.CreatedTicks -gt 0 -and $liveSeedTicks -gt 0 -and ([math]::Abs($liveSeedTicks - $seed.CreatedTicks) -gt 10000000)) {
+                # Seed PID was recycled by the OS; skip unrelated process.
+                continue
+            }
+            if (-not $observed.ContainsKey($seed.Pid)) {
+                $observed[$seed.Pid] = $liveSeedTicks
+                $queue.Enqueue($seed.Pid)
+            }
+        } else {
+            # Exited intermediate seed: still traverse any live children spawned by it when timestamps are consistent.
+            if (-not $seedTicksMap.ContainsKey($seed.Pid)) {
+                $seedTicksMap[$seed.Pid] = [long]$seed.CreatedTicks
+                $queue.Enqueue($seed.Pid)
+            }
         }
     }
 
     while ($queue.Count -gt 0) {
         $curr = $queue.Dequeue()
-        $currTicks = if ($curr -eq $RootPid) { $RootCreatedTicks } elseif ($observed.ContainsKey($curr)) { [long]$observed[$curr] } else { [long]0 }
+        $currTicks = if ($curr -eq $RootPid) { $RootCreatedTicks } elseif ($observed.ContainsKey($curr)) { [long]$observed[$curr] } elseif ($seedTicksMap.ContainsKey($curr)) { [long]$seedTicksMap[$curr] } else { [long]0 }
         if ($childrenByParent.ContainsKey($curr)) {
             foreach ($child in $childrenByParent[$curr]) {
                 if ($child -ne $RootPid -and $procById.ContainsKey($child)) {
@@ -497,7 +505,10 @@ function Stop-ProcessTreeAndVerify {
         return $true
     }
 
-    throw "Process tree rooted at PID $ProcessId failed to terminate within $TimeoutSeconds seconds (remaining PID(s): $($remaining -join ', '))."
+    $survivors = @($remaining | ForEach-Object { [pscustomobject]@{ Pid = [int]$_; CreatedTicks = [long]$watched[$_] } })
+    $ex = New-Object System.Exception "Process tree rooted at PID $ProcessId failed to terminate within $TimeoutSeconds seconds (remaining PID(s): $($remaining -join ', '))."
+    $ex.Data["Survivors"] = $survivors
+    throw $ex
 }
 
 function Write-StagingManifestAtomic {
@@ -565,25 +576,40 @@ function Write-StagingManifestAtomic {
     }
 }
 
+function Get-TerminationExceptionSurvivors {
+    param($Exception)
+
+    $cur = $Exception
+    while ($null -ne $cur) {
+        if ($cur.Data -and $cur.Data.Contains("Survivors") -and $cur.Data["Survivors"]) {
+            return @($cur.Data["Survivors"])
+        }
+        $cur = $cur.InnerException
+    }
+    return @()
+}
+
 function Read-StagingManifest {
     param([string]$StagingPidsFile)
 
-    $empty = [pscustomobject]@{
-        Generation = ""
-        Services   = @{}
+    $absent = [pscustomobject]@{
+        Generation  = ""
+        Services    = @{}
+        ParseFailed = $false
+        Error       = ""
     }
     if ([string]::IsNullOrWhiteSpace($StagingPidsFile) -or (-not (Test-Path $StagingPidsFile))) {
-        return $empty
+        return $absent
     }
 
     try {
         $raw = Get-Content $StagingPidsFile -Raw -ErrorAction Stop
         if ([string]::IsNullOrWhiteSpace($raw)) {
-            return $empty
+            return [pscustomobject]@{ Generation = ""; Services = @{}; ParseFailed = $true; Error = "manifest file is empty" }
         }
         $parsed = $raw | ConvertFrom-Json -ErrorAction Stop
         if (-not $parsed) {
-            return $empty
+            return [pscustomobject]@{ Generation = ""; Services = @{}; ParseFailed = $true; Error = "manifest parsed to null" }
         }
 
         $services = @{}
@@ -609,7 +635,7 @@ function Read-StagingManifest {
                     }
                 }
             }
-            return [pscustomobject]@{ Generation = $gen; Services = $services }
+            return [pscustomobject]@{ Generation = $gen; Services = $services; ParseFailed = $false; Error = "" }
         }
 
         # Backward-compatible parse for flat legacy { "api": 1234 } manifests
@@ -623,9 +649,9 @@ function Read-StagingManifest {
                 }
             }
         }
-        return [pscustomobject]@{ Generation = ""; Services = $services }
+        return [pscustomobject]@{ Generation = ""; Services = $services; ParseFailed = $false; Error = "" }
     } catch {
-        return $empty
+        return [pscustomobject]@{ Generation = ""; Services = @{}; ParseFailed = $true; Error = $_.Exception.Message }
     }
 }
 
@@ -636,6 +662,9 @@ function Get-UnresolvedStagingChildren {
     )
 
     $manifest = Read-StagingManifest -StagingPidsFile $StagingPidsFile
+    if ($manifest.ParseFailed) {
+        throw "Staging manifest '$StagingPidsFile' is unreadable or malformed ($($manifest.Error))."
+    }
     if ($GenerationFilter -and $manifest.Generation -and $manifest.Generation -ne $GenerationFilter) {
         return @{}
     }
@@ -688,6 +717,9 @@ function Resolve-UnresolvedStagingChildren {
     }
 
     $manifest = Read-StagingManifest -StagingPidsFile $StagingPidsFile
+    if ($manifest.ParseFailed) {
+        throw "Refusing to start: unresolved staging manifest '$StagingPidsFile' is unreadable or malformed ($($manifest.Error)). Resolve or remove it after verifying no staging services remain running."
+    }
     $unresolved = Get-UnresolvedStagingChildren -StagingPidsFile $StagingPidsFile
     if ($unresolved.Count -eq 0) {
         Remove-Item $StagingPidsFile -Force -ErrorAction SilentlyContinue
@@ -704,23 +736,26 @@ function Resolve-UnresolvedStagingChildren {
     foreach ($key in $unresolved.Keys) {
         $entry = $unresolved[$key]
         $rootTarget = if ($entry.RootAlive) { $entry.RootPid } elseif ($entry.RootPid -gt 0) { $entry.RootPid } else { 0 }
+        $hookSurvivors = @()
         try {
             Stop-ProcessTreeAndVerify -ProcessId $rootTarget -RootCreatedTicks $entry.RootCreatedTicks -KnownDescendants $entry.Descendants -TimeoutSeconds $TimeoutSeconds -TerminateHook $TerminateHook | Out-Null
         } catch {
             $failures += "$($key): $($_.Exception.Message)"
+            $hookSurvivors = @(Get-TerminationExceptionSurvivors -Exception $_.Exception)
         }
 
         $rootAliveNow = ($entry.RootPid -gt 0 -and (Test-LiveProcessIdentity -ProcessId $entry.RootPid -ExpectedCreatedTicks $entry.RootCreatedTicks))
+        $mergedSeeds = @($entry.Descendants) + @($hookSurvivors | Where-Object { $_.Pid -ne $entry.RootPid })
         $liveDescAfter = @()
         if ($entry.RootPid -gt 0) {
             $liveDescAfter = @(
-                Get-DescendantProcessIds -RootPid $entry.RootPid -RootCreatedTicks $entry.RootCreatedTicks -SeedEntries $entry.Descendants |
+                Get-DescendantProcessIds -RootPid $entry.RootPid -RootCreatedTicks $entry.RootCreatedTicks -SeedEntries $mergedSeeds |
                 Where-Object { Test-LiveProcessIdentity -ProcessId $_.Pid -ExpectedCreatedTicks $_.CreatedTicks }
             )
         } else {
             # Recheck recorded descendant-only entries directly without losing survivors when RootPid == 0
             $liveDescAfter = @(
-                $entry.Descendants |
+                $mergedSeeds |
                 Where-Object { Test-LiveProcessIdentity -ProcessId $_.Pid -ExpectedCreatedTicks $_.CreatedTicks }
             )
             foreach ($surv in @($liveDescAfter)) {
@@ -729,10 +764,15 @@ function Resolve-UnresolvedStagingChildren {
                     Where-Object { Test-LiveProcessIdentity -ProcessId $_.Pid -ExpectedCreatedTicks $_.CreatedTicks }
                 )
                 if ($sub.Count -gt 0) {
-                    $liveDescAfter = @($liveDescAfter + $sub | Sort-Object Pid -Unique)
+                    $liveDescAfter = @($liveDescAfter + $sub)
                 }
             }
         }
+        $uniqueDesc = @{}
+        foreach ($d in $liveDescAfter) {
+            if (-not $uniqueDesc.ContainsKey($d.Pid)) { $uniqueDesc[$d.Pid] = $d }
+        }
+        $liveDescAfter = @($uniqueDesc.Values)
 
         if ($rootAliveNow -or $liveDescAfter.Count -gt 0) {
             $stillServices[$key] = [pscustomobject]@{
@@ -915,8 +955,16 @@ function Invoke-SupervisedServiceStep {
                 return "stopped"
             } catch {
                 [Console]::Error.WriteLine("[SUPERVISOR] Warning stopping $($Key): $_")
+                $hookSurvivors = @(Get-TerminationExceptionSurvivors -Exception $_.Exception)
+                $merged = @($DescendantMeta[$Key]) + @($hookSurvivors | Where-Object { $_.Pid -ne $rootPid })
+                $uniqueSurv = @{}
+                foreach ($s in $merged) {
+                    if ($s -and $s.Pid -gt 0 -and (-not $uniqueSurv.ContainsKey($s.Pid)) -and (Test-LiveProcessIdentity -ProcessId $s.Pid -ExpectedCreatedTicks $s.CreatedTicks)) {
+                        $uniqueSurv[$s.Pid] = $s
+                    }
+                }
                 $rootDeadNow = ($null -eq $proc -or $proc.HasExited)
-                $liveDescNow = @($DescendantMeta[$Key] | Where-Object { Test-LiveProcessIdentity -ProcessId $_.Pid -ExpectedCreatedTicks $_.CreatedTicks })
+                $liveDescNow = @($uniqueSurv.Values)
                 if ($rootDeadNow -and $liveDescNow.Count -eq 0) {
                     $RunningProcs[$Key] = $null
                     $RootMeta[$Key] = $null

@@ -53,12 +53,28 @@ if ($Foreground) {
         }
     } finally {
         $targetOwnerPid = if ($fgProc) { $fgProc.Id } else { $PID }
+        $stopOk = $true
         if ($fgProc -and (-not $fgProc.HasExited)) {
-            try { Stop-ProcessTreeAndVerify -ProcessId $fgProc.Id -TimeoutSeconds 5 | Out-Null } catch { }
+            try {
+                Stop-ProcessTreeAndVerify -ProcessId $fgProc.Id -TimeoutSeconds 5 | Out-Null
+            } catch {
+                $stopOk = $false
+                [Console]::Error.WriteLine("[LAUNCHER] Failed to stop foreground supervisor PID $($fgProc.Id): $_")
+            }
         }
-        $remaining = Get-UnresolvedStagingChildren -StagingPidsFile $stagingPidsFile
-        $preserveTracking = ($remaining.Count -gt 0)
-        Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $targetOwnerPid -LauncherPid $PID -OwnerToken $ownerToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -StagingPidsFile $stagingPidsFile -PreserveChildTracking:$preserveTracking | Out-Null
+        $supStillAlive = ($null -ne $fgProc -and (-not $fgProc.HasExited))
+        if ($stopOk -and (-not $supStillAlive)) {
+            $preserveTracking = $true
+            try {
+                $remaining = Get-UnresolvedStagingChildren -StagingPidsFile $stagingPidsFile
+                $preserveTracking = ($remaining.Count -gt 0)
+            } catch {
+                $preserveTracking = $true
+            }
+            Release-SupervisorOwnershipFiles -LockFile $supervisorLockFile -OwnerPid $targetOwnerPid -LauncherPid $PID -OwnerToken $ownerToken -PidFile $supervisorPidFile -StopFile $supervisorStopFile -StagingPidsFile $stagingPidsFile -PreserveChildTracking:$preserveTracking | Out-Null
+        } else {
+            [Console]::Error.WriteLine("[LAUNCHER] Preserving supervisor ownership files while foreground supervisor PID $targetOwnerPid remains running.")
+        }
     }
 } else {
     Write-Host "Starting TransactX Local Staging Supervisor in background..."

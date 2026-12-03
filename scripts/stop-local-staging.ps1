@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = "SilentlyContinue"
 $root = (Get-Item $PSScriptRoot\..).FullName
-$binDir = Join-Path $root "bin"
+$binDir = (Join-Path $root "bin").TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
 $scriptsDir = Join-Path $root "scripts"
 $logsDir = Join-Path $root "logs"
 $supervisorPidFile = Join-Path $logsDir "supervisor.pid"
@@ -66,8 +66,15 @@ if ($pendingLauncherStillLive) {
 }
 
 # 3. Terminate only child processes scoped to the stopped generation (or orphaned manifests when no newer live gen owns the directory).
+$manifestParseFailed = $false
 if (-not $newerLiveGenActive) {
-    $unresolvedChildren = Get-UnresolvedStagingChildren -StagingPidsFile $stagingPidsFile -GenerationFilter $stoppedToken
+    $unresolvedChildren = @{}
+    try {
+        $unresolvedChildren = Get-UnresolvedStagingChildren -StagingPidsFile $stagingPidsFile -GenerationFilter $stoppedToken
+    } catch {
+        $manifestParseFailed = $true
+        [Console]::Error.WriteLine("ERROR: Could not read staging manifest '$stagingPidsFile': $_")
+    }
     foreach ($key in $unresolvedChildren.Keys) {
         $entry = $unresolvedChildren[$key]
         Write-Host "Stopping TransactX $key (PID $($entry.RootPid) and verified descendants)..."
@@ -123,11 +130,16 @@ if (-not $newerLiveGenActive) {
             $false
         }
     })
-    $lingeringTrackedChildren = Get-UnresolvedStagingChildren -StagingPidsFile $stagingPidsFile -GenerationFilter $stoppedToken
+    try {
+        $lingeringTrackedChildren = Get-UnresolvedStagingChildren -StagingPidsFile $stagingPidsFile -GenerationFilter $stoppedToken
+    } catch {
+        $manifestParseFailed = $true
+        [Console]::Error.WriteLine("ERROR: Could not re-verify staging manifest '$stagingPidsFile': $_")
+    }
 }
 $lingeringSupervisors = @($trackedSupPids | Where-Object { Test-LiveProcessId -ProcessId $_ })
 
-if ($occupiedPorts.Count -gt 0 -or $lingeringProcesses.Count -gt 0 -or $lingeringSupervisors.Count -gt 0 -or $lingeringTrackedChildren.Count -gt 0) {
+if ($manifestParseFailed -or $occupiedPorts.Count -gt 0 -or $lingeringProcesses.Count -gt 0 -or $lingeringSupervisors.Count -gt 0 -or $lingeringTrackedChildren.Count -gt 0) {
     [Console]::Error.WriteLine("TransactX local staging shutdown INCOMPLETE. Lingering processes: $($lingeringProcesses.Count), lingering tracked children: $($lingeringTrackedChildren.Count), lingering supervisors: $($lingeringSupervisors.Count), occupied ports: $($occupiedPorts -join ', ').")
     exit 1
 }
