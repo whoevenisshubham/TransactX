@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/transactx/backend/internal/auth"
+	"net/netip"
 	"net/url"
 	"os"
 	"slices"
@@ -544,27 +545,47 @@ func validateExecutionTargetConfig(item ExecutionTargetConfig) error {
 	if endpoint == "" {
 		return errors.New("endpoint (health target endpoint) is required")
 	}
-	u, err := url.Parse(endpoint)
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return fmt.Errorf("invalid endpoint URL: %q", endpoint)
+	if err := validateExecutionTargetURL("endpoint", endpoint); err != nil {
+		return err
 	}
 
 	sourceEndpoint := strings.TrimSpace(item.SourceEndpoint)
 	if sourceEndpoint != "" {
-		su, err := url.Parse(sourceEndpoint)
-		if err != nil || su.Scheme == "" || su.Host == "" {
-			return fmt.Errorf("invalid source_endpoint URL: %q", sourceEndpoint)
+		if err := validateExecutionTargetURL("source_endpoint", sourceEndpoint); err != nil {
+			return err
 		}
 	}
 
 	destEndpoint := strings.TrimSpace(item.DestinationEndpoint)
 	if destEndpoint != "" {
-		du, err := url.Parse(destEndpoint)
-		if err != nil || du.Scheme == "" || du.Host == "" {
-			return fmt.Errorf("invalid destination_endpoint URL: %q", destEndpoint)
+		if err := validateExecutionTargetURL("destination_endpoint", destEndpoint); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+func validateExecutionTargetURL(field, raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("invalid %s URL %q: must be an http/https URL without credentials, query, or fragment", field, raw)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return fmt.Errorf("invalid %s URL %q: unsupported scheme %q", field, raw, u.Scheme)
+	}
+	if scheme != "https" && !isLoopbackHost(u.Hostname()) {
+		return fmt.Errorf("%s URL %q must use https for non-loopback host %q", field, raw, u.Hostname())
+	}
+	return nil
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	addr, err := netip.ParseAddr(host)
+	return err == nil && addr.IsLoopback()
 }
 
 func firstNonEmpty(values ...string) string {

@@ -425,8 +425,6 @@ func (bank *BankA) activeAccount(accountID uuid.UUID) (SimulatedAccount, error) 
 	return account, nil
 }
 
-func (bank *BankA) storeUnavailable() {}
-
 func (bank *BankA) checkLocked(ctx context.Context) error {
 	if err := bank.checkContext(ctx); err != nil {
 		return err
@@ -476,4 +474,3 @@ func operationResultWithID(paymentID, operationID uuid.UUID) OperationResult {
 
 var _ BankAdapter = (*BankA)(nil)
 var _ OperationPresenceReader = (*BankA)(nil)
-

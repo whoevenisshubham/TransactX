@@ -1,0 +1,20 @@
+stateDiagram-v2
+    [*] --> CREATED: POST /api/payments (Idempotency-Key + BIGINT amountPaise)
+    CREATED --> VALIDATING: Verify JWT, sender/recipient & active account
+    VALIDATING --> FAILED: Invalid amount, balance, or account inactive
+    VALIDATING --> LOCAL_SETTLEMENT: No participant adapters configured (local DB fallback)
+    LOCAL_SETTLEMENT --> COMMITTED: Central ledger entries staged
+    VALIDATING --> ROUTING: Participant adapters configured (cross-bank or routed same-bank)
+    ROUTING --> PROCESSING: Persist route_decisions + issue deterministic op_ids
+    PROCESSING --> COMMITTED: Bank A hold + Bank B provisional/final credit committed
+    COMMITTED --> COMPLETED: Central double-entry ledger & balances committed
+    PROCESSING --> BANK_SETTLED_CENTRAL_PENDING: Bank finalized, central DB commit interrupted
+    BANK_SETTLED_CENTRAL_PENDING --> COMPLETED: Worker/Resume repairs central ledger only
+    PROCESSING --> PENDING_RECONCILIATION: Bank timeout, transport drop, or unknown response
+    PENDING_RECONCILIATION --> COMPLETED: Recovery GetOperationStatus confirms bank settled
+    PENDING_RECONCILIATION --> FAILED: Definite bank failure + hold released
+    PENDING_RECONCILIATION --> REVERSED: Admin or post-credit reversal
+    PENDING_RECONCILIATION --> PENDING_RECONCILIATION: Compensation incomplete (retained for retry)
+    COMPLETED --> [*]
+    REVERSED --> [*]
+    FAILED --> [*]

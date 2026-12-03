@@ -449,4 +449,3 @@ func TestAdaptiveRouting_ServiceResume_ResolvesRouteTargets(t *testing.T) {
 		t.Fatalf("failed payment = %+v, err = %v", recovered, err)
 	}
 }
-

@@ -413,8 +413,8 @@ func (h *Handler) opsCreateInvestigation(writer http.ResponseWriter, request *ht
 	}
 
 	scope := investigator.TrustedScope{
-		ActorID:            actorID,
-		Role:               role,
+		ActorID:           actorID,
+		Role:              role,
 		SelectedPaymentID: paymentUUID.String(),
 	}
 
@@ -485,8 +485,8 @@ func (h *Handler) opsGetInvestigation(writer http.ResponseWriter, request *http.
 	}
 
 	scope := investigator.TrustedScope{
-		ActorID:            jobActorID,
-		Role:               role,
+		ActorID:           jobActorID,
+		Role:              role,
 		SelectedPaymentID: paymentID,
 	}
 
@@ -503,4 +503,3 @@ func (h *Handler) opsGetInvestigation(writer http.ResponseWriter, request *http.
 
 	writeData(writer, http.StatusOK, request, investigator.PublicInvestigation(job))
 }
-

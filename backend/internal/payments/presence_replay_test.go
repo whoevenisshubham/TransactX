@@ -505,4 +505,3 @@ func TestPresence_ChaosAdapterPreservesCapabilityAndReplays(t *testing.T) {
 		t.Fatalf("expected presence_replayed >= 1, got %d", metrics["presence_replayed"])
 	}
 }
-

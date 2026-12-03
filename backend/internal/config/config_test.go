@@ -239,6 +239,82 @@ func TestParseExecutionTargetConfig_HealthEndpointRules(t *testing.T) {
 	// 5. JSON and delimited configuration follow the same rule (verified across sub-tests 1-4)
 }
 
+func TestParseExecutionTargetConfig_TransportAndLoopbackRules(t *testing.T) {
+	cases := []struct {
+		name    string
+		raw     string
+		wantErr bool
+	}{
+		{
+			name:    "accepts remote https for all three endpoints",
+			raw:     `[{"candidateId":"c1","executionTargetId":"t1","sourceBank":"BANK-A","destinationBank":"BANK-B","endpoint":"https://health.bank.example.com","sourceEndpoint":"https://bank-a.example.com","destinationEndpoint":"https://bank-b.example.com"}]`,
+			wantErr: false,
+		},
+		{
+			name:    "accepts http localhost loopback for all three endpoints",
+			raw:     `[{"candidateId":"c1","executionTargetId":"t1","sourceBank":"BANK-A","destinationBank":"BANK-B","endpoint":"http://localhost:8080","sourceEndpoint":"http://localhost:8081","destinationEndpoint":"http://localhost:8082"}]`,
+			wantErr: false,
+		},
+		{
+			name:    "accepts http IPv4 loopback for all three endpoints",
+			raw:     `[{"candidateId":"c1","executionTargetId":"t1","sourceBank":"BANK-A","destinationBank":"BANK-B","endpoint":"http://127.0.0.1:8080","sourceEndpoint":"http://127.0.0.1:8081","destinationEndpoint":"http://127.0.0.2:8082"}]`,
+			wantErr: false,
+		},
+		{
+			name:    "accepts http IPv6 loopback for all three endpoints",
+			raw:     `[{"candidateId":"c1","executionTargetId":"t1","sourceBank":"BANK-A","destinationBank":"BANK-B","endpoint":"http://[::1]:8080","sourceEndpoint":"http://[::1]:8081","destinationEndpoint":"http://[::1]:8082"}]`,
+			wantErr: false,
+		},
+		{
+			name:    "rejects remote cleartext http on endpoint",
+			raw:     `[{"candidateId":"c1","executionTargetId":"t1","sourceBank":"BANK-A","destinationBank":"BANK-B","endpoint":"http://bank.example.com:8080"}]`,
+			wantErr: true,
+		},
+		{
+			name:    "rejects remote cleartext http on sourceEndpoint",
+			raw:     `[{"candidateId":"c1","executionTargetId":"t1","sourceBank":"BANK-A","destinationBank":"BANK-B","endpoint":"https://bank.example.com:8080","sourceEndpoint":"http://bank-a.example.com:8081"}]`,
+			wantErr: true,
+		},
+		{
+			name:    "rejects remote cleartext http on destinationEndpoint",
+			raw:     `[{"candidateId":"c1","executionTargetId":"t1","sourceBank":"BANK-A","destinationBank":"BANK-B","endpoint":"https://bank.example.com:8080","destinationEndpoint":"http://bank-b.example.com:8082"}]`,
+			wantErr: true,
+		},
+		{
+			name:    "rejects URL credentials on endpoint",
+			raw:     `[{"candidateId":"c1","executionTargetId":"t1","sourceBank":"BANK-A","destinationBank":"BANK-B","endpoint":"https://user:pass@bank.example.com"}]`,
+			wantErr: true,
+		},
+		{
+			name:    "rejects query string on sourceEndpoint",
+			raw:     `[{"candidateId":"c1","executionTargetId":"t1","sourceBank":"BANK-A","destinationBank":"BANK-B","endpoint":"https://bank.example.com","sourceEndpoint":"https://bank-a.example.com?token=leak"}]`,
+			wantErr: true,
+		},
+		{
+			name:    "rejects fragment on destinationEndpoint",
+			raw:     `[{"candidateId":"c1","executionTargetId":"t1","sourceBank":"BANK-A","destinationBank":"BANK-B","endpoint":"https://bank.example.com","destinationEndpoint":"https://bank-b.example.com#frag"}]`,
+			wantErr: true,
+		},
+		{
+			name:    "rejects non-http scheme",
+			raw:     `[{"candidateId":"c1","executionTargetId":"t1","sourceBank":"BANK-A","destinationBank":"BANK-B","endpoint":"ftp://localhost:8080"}]`,
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := ParseExecutionTargetConfig(tc.raw)
+			if tc.wantErr && err == nil {
+				t.Fatalf("expected error for %s, got nil", tc.name)
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("unexpected error for %s: %v", tc.name, err)
+			}
+		})
+	}
+}
+
 func TestLoad_CircuitSuccessPolicy(t *testing.T) {
 	t.Setenv("APP_DEVELOPMENT", "true")
 

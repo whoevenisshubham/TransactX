@@ -1,0 +1,21 @@
+flowchart LR
+    Customer["Customer<br/>Send / Receipt / Offline Queue"] -->|HTTPS| SPA["Vercel SPA<br/>React 19 + TS 7 + Vite 8"]
+    Merchant["Merchant<br/>QR Receive Desk / Settlement"] -->|HTTPS| SPA
+    Operator["Operator (OPS_VIEWER / OPS_ADMIN)<br/>Worklist, Traces, Chaos, Merkle"] -->|HTTPS| SPA
+
+    SPA -->|"REST + SSE + JWT<br/>Idempotency-Key + X-Request-ID"| Gateway["Render Gateway<br/>cmd/demo-host"]
+    Gateway --> API["Go API Coordinator<br/>cmd/api"]
+
+    API -->|"SQL (pgxpool)<br/>public schema"| CentralDB[("Neon PostgreSQL 18<br/>Central Authority")]
+    API -->|"HTTP BankAdapter<br/>X-Service-Token"| BankA["Bank A Service<br/>cmd/bank-a"]
+    API -->|"HTTP BankAdapter<br/>X-Service-Token"| BankB["Bank B Service<br/>cmd/bank-b"]
+
+    BankA -->|"SQL (bank_a schema)"| CentralDB
+    BankB -->|"SQL (bank_b schema)"| CentralDB
+
+    Worker["Background Worker<br/>cmd/worker"] -->|"SQL Leases + Outbox"| CentralDB
+    Worker -->|"GET GetOperationStatus / Presence"| BankA
+    Worker -->|"GET GetOperationStatus / Presence"| BankB
+
+    SPA -.->|"Optional Google OIDC (PKCE)"| Google["Google OAuth 2.0 / OIDC"]
+    Worker -.->|"Optional Bounded Calls<br/>(zero-spend fallback)"| Gemini["Gemini API"]

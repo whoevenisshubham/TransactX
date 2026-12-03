@@ -1,1 +1,3 @@
-export function firstName(name?: string) { return name?.trim().split(" ")[0] || "there"; }
+export function firstName(name?: string) {
+  return name?.trim().split(" ")[0] || "there";
+}

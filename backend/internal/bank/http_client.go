@@ -23,10 +23,35 @@ func NewHTTPClient(baseURL string, httpClient *http.Client) (*HTTPClient, error)
 	if strings.TrimSpace(baseURL) == "" {
 		return nil, errors.New("bank base URL is required")
 	}
+	var clonedClient http.Client
 	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 5 * time.Second}
+		clonedClient = http.Client{Timeout: 5 * time.Second}
+	} else {
+		clonedClient = *httpClient
+		if clonedClient.Timeout == 0 {
+			clonedClient.Timeout = 5 * time.Second
+		}
 	}
-	return &HTTPClient{baseURL: strings.TrimRight(baseURL, "/"), httpClient: httpClient}, nil
+
+	client := &HTTPClient{baseURL: strings.TrimRight(baseURL, "/")}
+	baseCheckRedirect := clonedClient.CheckRedirect
+	clonedClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if client.serviceToken != "" {
+			// Strip sensitive headers defensively and fail closed on any redirect for token-bearing clients.
+			req.Header.Del("X-Service-Token")
+			req.Header.Del("Authorization")
+			return errors.New("redirects are disabled for authenticated bank requests")
+		}
+		if baseCheckRedirect != nil {
+			return baseCheckRedirect(req, via)
+		}
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		return nil
+	}
+	client.httpClient = &clonedClient
+	return client, nil
 }
 
 // SetServiceToken configures the participant service token for authenticated private endpoints.

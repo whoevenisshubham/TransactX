@@ -1,4 +1,10 @@
 .env
+.env.*
+!.env.example
+deploy/env/*.env
+deploy/env/local-staging.env
+!deploy/env/*.example
+!deploy/env/*.env.example
 
 backend/bin/
 backend/*.test
@@ -14,4 +20,20 @@ frontend/dist/
 deploy/out/
 frontend/test-results/
 frontend/playwright-report/
-artifacts/
+bin/
+logs/
+backups/
+artifacts/*
+!artifacts/experiments/
+!artifacts/experiments/**
+!artifacts/rc1-8e1efb0/
+!artifacts/rc1-8e1efb0/**
+!artifacts/v2/
+artifacts/v2/*
+!artifacts/v2/crash_matrix/
+artifacts/v2/crash_matrix/*
+!artifacts/v2/crash_matrix/run-1791811599-windows/
+!artifacts/v2/crash_matrix/run-1791811599-windows/**
+.agents/
+skills-lock.json
+TransactX_Migration_Handoff_2026-11-18/

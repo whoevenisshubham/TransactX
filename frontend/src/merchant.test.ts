@@ -33,11 +33,16 @@ function readMerchantView(pathname: string): string {
 /** Mirror of merchantViewPath() from main.tsx */
 function merchantViewPath(view: string): string {
   switch (view) {
-    case "m-receive": return "/merchant/receive";
-    case "m-incoming": return "/merchant/incoming";
-    case "m-settlement": return "/merchant/settlement";
-    case "m-search": return "/merchant/search";
-    default: return "/merchant";
+    case "m-receive":
+      return "/merchant/receive";
+    case "m-incoming":
+      return "/merchant/incoming";
+    case "m-settlement":
+      return "/merchant/settlement";
+    case "m-search":
+      return "/merchant/search";
+    default:
+      return "/merchant";
   }
 }
 
@@ -48,12 +53,19 @@ function filterIncoming(payments: Array<{ direction: string; state: string }>) {
 
 /** Simulate the merchant search filter */
 function filterSearch(
-  payments: Array<{ direction: string; senderName: string; senderPaymentIdentifier: string; note?: string; state: string }>,
+  payments: Array<{
+    direction: string;
+    senderName: string;
+    senderPaymentIdentifier: string;
+    note?: string;
+    state: string;
+  }>,
   query: string,
-  stateFilter: string
+  stateFilter: string,
 ) {
   return payments.filter((p) => {
-    const matchQuery = query.trim() === "" ||
+    const matchQuery =
+      query.trim() === "" ||
       p.senderName.toLowerCase().includes(query.toLowerCase()) ||
       p.senderPaymentIdentifier.toLowerCase().includes(query.toLowerCase()) ||
       (p.note ?? "").toLowerCase().includes(query.toLowerCase());
@@ -64,9 +76,15 @@ function filterSearch(
 
 /** Simulate safe receive-info response fields */
 const FORBIDDEN_FIELDS = [
-  "senderAccountId", "receiverAccountId", "initiatedByUserId",
-  "sourceBankId", "destinationBankId", "sourceBankAccountId",
-  "destinationBankAccountId", "routeBankId", "bankAccountId",
+  "senderAccountId",
+  "receiverAccountId",
+  "initiatedByUserId",
+  "sourceBankId",
+  "destinationBankId",
+  "sourceBankAccountId",
+  "destinationBankAccountId",
+  "routeBankId",
+  "bankAccountId",
 ];
 
 function hasForbiddenFields(obj: Record<string, unknown>): string | null {
@@ -155,10 +173,34 @@ describe("Merchant incoming payment filter", () => {
 
 describe("Merchant search filter", () => {
   const payments = [
-    { direction: "RECEIVED", senderName: "Alice Commerce", senderPaymentIdentifier: "alice@transactx", note: "Invoice #001", state: "COMPLETED" },
-    { direction: "RECEIVED", senderName: "Bob Retail", senderPaymentIdentifier: "bob@transactx", note: undefined, state: "FAILED" },
-    { direction: "RECEIVED", senderName: "Carol Shop", senderPaymentIdentifier: "carol@transactx", note: "Monthly sub", state: "COMPLETED" },
-    { direction: "SENT", senderName: "Merchant Itself", senderPaymentIdentifier: "merchant@transactx", note: undefined, state: "COMPLETED" },
+    {
+      direction: "RECEIVED",
+      senderName: "Alice Commerce",
+      senderPaymentIdentifier: "alice@transactx",
+      note: "Invoice #001",
+      state: "COMPLETED",
+    },
+    {
+      direction: "RECEIVED",
+      senderName: "Bob Retail",
+      senderPaymentIdentifier: "bob@transactx",
+      note: undefined,
+      state: "FAILED",
+    },
+    {
+      direction: "RECEIVED",
+      senderName: "Carol Shop",
+      senderPaymentIdentifier: "carol@transactx",
+      note: "Monthly sub",
+      state: "COMPLETED",
+    },
+    {
+      direction: "SENT",
+      senderName: "Merchant Itself",
+      senderPaymentIdentifier: "merchant@transactx",
+      note: undefined,
+      state: "COMPLETED",
+    },
   ];
 
   it("returns all RECEIVED payments when query and state are empty", () => {
@@ -261,7 +303,8 @@ describe("Settlement state classification", () => {
   function classifySettlement(state: string): "completed" | "pending" | "failed" | "other" {
     if (state === "COMPLETED") return "completed";
     if (["FAILED", "REVERSED"].includes(state)) return "failed";
-    if (["PROCESSING", "PENDING_RECONCILIATION", "BANK_SETTLED_CENTRAL_PENDING"].includes(state)) return "pending";
+    if (["PROCESSING", "PENDING_RECONCILIATION", "BANK_SETTLED_CENTRAL_PENDING"].includes(state))
+      return "pending";
     return "other";
   }
 

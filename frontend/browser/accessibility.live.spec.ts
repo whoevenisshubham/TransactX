@@ -98,10 +98,18 @@ for (const width of [360, 768, 1440]) {
   });
 }
 
-test("native operator screens remain accessible at actual 200% browser zoom", async ({}, testInfo) => {
+function validateTempProfileDir(directory: string) {
+  const target = resolve(directory);
+  if (!target.startsWith(resolve(tmpdir()) + sep) || !basename(target).startsWith("tx-m1-browser-zoom-")) {
+    throw new Error("Refusing to remove an unexpected browser profile directory");
+  }
+  return target;
+}
+
+test("native operator screens remain accessible at actual 200% browser zoom", async ({ browserName: _browserName }, testInfo) => {
   test.setTimeout(90000);
   const { frontend } = inputs();
-  const directory = await mkdtemp(join(tmpdir(), "tx-m1-browser-zoom-"));
+  const directory = validateTempProfileDir(await mkdtemp(join(tmpdir(), "tx-m1-browser-zoom-")));
   const extension = join(directory, "extension");
   await mkdir(extension);
   await writeFile(join(extension, "manifest.json"), JSON.stringify({ manifest_version: 3,
@@ -142,10 +150,6 @@ test("native operator screens remain accessible at actual 200% browser zoom", as
     await authenticatedViews(page);
   } finally {
     await context.close();
-    const target = resolve(directory);
-    if (!target.startsWith(resolve(tmpdir()) + sep) || !basename(target).startsWith("tx-m1-browser-zoom-")) {
-      throw new Error("Refusing to remove an unexpected browser profile directory");
-    }
-    await rm(target, { recursive: true, force: true });
+    await rm(validateTempProfileDir(directory), { recursive: true, force: true });
   }
 });

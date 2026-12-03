@@ -18,15 +18,15 @@ const (
 )
 
 type Config struct {
-	FailureThreshold    int           `json:"failureThreshold"`
-	TimeoutThreshold    int           `json:"timeoutThreshold"`
-	RollingWindow       time.Duration `json:"rollingWindow"`
-	OpenCooldown        time.Duration `json:"openCooldown"`
-	HalfOpenProbeLimit  int           `json:"halfOpenProbeLimit"`
-	SuccessThreshold    int           `json:"successThreshold"`
-	RestorationSteps    int           `json:"restorationSteps"`
-	SuccessPolicy       SuccessPolicy `json:"successPolicy"`
-	StepSuccessThreshold int          `json:"stepSuccessThreshold"`
+	FailureThreshold     int           `json:"failureThreshold"`
+	TimeoutThreshold     int           `json:"timeoutThreshold"`
+	RollingWindow        time.Duration `json:"rollingWindow"`
+	OpenCooldown         time.Duration `json:"openCooldown"`
+	HalfOpenProbeLimit   int           `json:"halfOpenProbeLimit"`
+	SuccessThreshold     int           `json:"successThreshold"`
+	RestorationSteps     int           `json:"restorationSteps"`
+	SuccessPolicy        SuccessPolicy `json:"successPolicy"`
+	StepSuccessThreshold int           `json:"stepSuccessThreshold"`
 }
 
 func DefaultConfig() Config {

@@ -1,0 +1,12 @@
+stateDiagram-v2
+    [*] --> QUEUED: User confirms payment while offline<br/>(IndexedDB OfflineIntentQueue, ownerUserId = current user)
+    QUEUED --> SYNCING: Navigator online + verified session +<br/>acquire lease (leaseExpiresAt = now + TTL)
+    SYNCING --> SYNCING: Lease heartbeat / expiry check
+    SYNCING --> SYNCED: POST 200/201 payment.state == COMPLETED
+    SYNCING --> SYNCED: Active GET /payments/{id} confirms COMPLETED
+    SYNCING --> RETRYABLE: HTTP 202 / non-terminal state / 408 / 429 / 5xx / network drop / expired lease
+    RETRYABLE --> SYNCING: Backoff elapsed + user manually retries or reconnects
+    SYNCING --> FAILED: POST/GET payment.state FAILED/REVERSED or 401/403/4xx rejection
+    QUEUED --> [*]: Switched account cannot replay another ownerUserId queue
+    SYNCED --> [*]
+    FAILED --> [*]

@@ -41,23 +41,24 @@ type CreateInput struct {
 }
 
 type Service struct {
-	accounts               *accounts.Repository
-	recipients             *recipients.Repository
-	payments               *Repository
-	ledger                 *ledger.Repository
-	adapter                bank.BankAdapter
-	adapters               map[uuid.UUID]bank.BankAdapter
-	routeTargets           map[uuid.UUID]string
-	executionTargets       map[RouteKey][]ExecutionTarget
-	health                 HealthSnapshotProvider
-	selectionMode          SelectionMode
-	staticBaseline         string
-	circuitEligibility     CircuitEligibility
-	routeDecisionResolver  func(ctx context.Context, paymentID uuid.UUID) (string, bool, error)
-	concurrencySem         chan struct{}
-	concurrencyLimit       int
-	concurrencyOnce        sync.Once
-	recoveryMetrics        *RecoveryMetrics
+	accounts              *accounts.Repository
+	recipients            *recipients.Repository
+	payments              *Repository
+	ledger                *ledger.Repository
+	adapter               bank.BankAdapter
+	adapters              map[uuid.UUID]bank.BankAdapter
+	routeTargets          map[uuid.UUID]string
+	executionTargets      map[RouteKey][]ExecutionTarget
+	health                HealthSnapshotProvider
+	selectionMode         SelectionMode
+	staticBaseline        string
+	circuitEligibility    CircuitEligibility
+	routeDecisionResolver func(ctx context.Context, paymentID uuid.UUID) (string, bool, error)
+	concurrencySem        chan struct{}
+	concurrencyLimit      int
+	concurrencyOnce       sync.Once
+	recoveryMetrics       *RecoveryMetrics
+	createWithResultFn    func(ctx context.Context, input CreateInput) (Payment, bool, error)
 }
 
 func NewService(accountsRepository *accounts.Repository, recipientsRepository *recipients.Repository, paymentRepository *Repository, adapter bank.BankAdapter) *Service {
@@ -160,6 +161,13 @@ func (service *Service) GetForUser(ctx context.Context, userID, paymentID uuid.U
 	return service.payments.GetForUser(ctx, userID, paymentID)
 }
 
+func (service *Service) GetByIdempotencyKey(ctx context.Context, userID uuid.UUID, key string) (CustomerPayment, error) {
+	if service.payments == nil {
+		return CustomerPayment{}, ErrNotFound
+	}
+	return service.payments.GetByIdempotencyKey(ctx, userID, key)
+}
+
 // GetPayment retrieves a payment by its unique ID.
 func (service *Service) GetPayment(ctx context.Context, paymentID uuid.UUID) (*Payment, error) {
 	if service.payments == nil {
@@ -172,7 +180,14 @@ func (service *Service) GetPayment(ctx context.Context, paymentID uuid.UUID) (*P
 	return &p, nil
 }
 
+func (service *Service) SetCreateWithResultFn(fn func(ctx context.Context, input CreateInput) (Payment, bool, error)) {
+	service.createWithResultFn = fn
+}
+
 func (service *Service) CreateWithResult(ctx context.Context, input CreateInput) (Payment, bool, error) {
+	if service.createWithResultFn != nil {
+		return service.createWithResultFn(ctx, input)
+	}
 	key := strings.TrimSpace(input.IdempotencyKey)
 	currency := strings.ToUpper(strings.TrimSpace(input.Currency))
 	if input.UserID == uuid.Nil || input.SourceAccountID == uuid.Nil ||
@@ -449,12 +464,6 @@ func (service *Service) RoutedAdaptersForPayment(ctx context.Context, payment Pa
 	}
 
 	return nil, nil, false, nil
-}
-
-func (service *Service) routedAdaptersFor(sourceBankID, destinationBankID *uuid.UUID) (bank.BankAdapter, bank.BankAdapter, bool) {
-	payment := Payment{SourceBankID: sourceBankID, DestinationBankID: destinationBankID}
-	src, dst, ok, _ := service.RoutedAdaptersForPayment(context.Background(), payment)
-	return src, dst, ok
 }
 
 func paymentRequestHash(sourceAccountID uuid.UUID, recipient string, amountPaise int64, currency string, notes ...string) string {

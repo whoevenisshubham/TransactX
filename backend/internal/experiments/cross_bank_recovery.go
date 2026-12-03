@@ -343,14 +343,14 @@ const OrchestratorContractMaxAge = 1 * time.Hour
 // test database to an active external orchestrator lifecycle that guarantees destruction.
 //
 // Security and platform boundaries:
-// 1. Invocation token: The invocation token is an accidental-misconfiguration and replay
-//    safeguard designed to bind the lifecycle contract strictly to a single test execution
-//    subprocess, preventing cross-run contamination or reuse of contracts from earlier runs.
-//    It is not cryptographic proof against a local user who can arbitrarily construct both
-//    the process environment and the contract file.
-// 2. Process ownership: On Windows/Git Bash, orchestratorPid is recorded as an identifying
-//    metadata attribute; it does not prove parent-child process tree ownership due to MSYS2/Win32
-//    PID virtualization differences.
+//  1. Invocation token: The invocation token is an accidental-misconfiguration and replay
+//     safeguard designed to bind the lifecycle contract strictly to a single test execution
+//     subprocess, preventing cross-run contamination or reuse of contracts from earlier runs.
+//     It is not cryptographic proof against a local user who can arbitrarily construct both
+//     the process environment and the contract file.
+//  2. Process ownership: On Windows/Git Bash, orchestratorPid is recorded as an identifying
+//     metadata attribute; it does not prove parent-child process tree ownership due to MSYS2/Win32
+//     PID virtualization differences.
 type OrchestratorLifecycleContract struct {
 	Version         string `json:"version"`
 	Database        string `json:"database"`
@@ -428,12 +428,12 @@ func (c *OrchestratorLifecycleContract) ValidateAgainstTargetDB(targetDB string)
 
 // ResolveOrchestratorContract resolves and validates the active lifecycle contract for targetDB from the environment.
 // It verifies:
-// 1. TRANSACTX_DISPOSABLE_DB_ORCHESTRATED is set to "1".
-// 2. An explicit invocation token is supplied via TRANSACTX_DISPOSABLE_INVOCATION_TOKEN.
-// 3. An explicit contract file is provided via TRANSACTX_DISPOSABLE_CONTRACT_FILE pointing to a regular,
-//    non-empty, fresh file on disk. Inline JSON via TRANSACTX_DISPOSABLE_ORCHESTRATED_CONTRACT alone is
-//    explicitly rejected because it bypasses the orchestrator's filesystem lifecycle binding.
-// 4. The contract can be parsed and satisfies Validate(targetDB, expectedToken).
+//  1. TRANSACTX_DISPOSABLE_DB_ORCHESTRATED is set to "1".
+//  2. An explicit invocation token is supplied via TRANSACTX_DISPOSABLE_INVOCATION_TOKEN.
+//  3. An explicit contract file is provided via TRANSACTX_DISPOSABLE_CONTRACT_FILE pointing to a regular,
+//     non-empty, fresh file on disk. Inline JSON via TRANSACTX_DISPOSABLE_ORCHESTRATED_CONTRACT alone is
+//     explicitly rejected because it bypasses the orchestrator's filesystem lifecycle binding.
+//  4. The contract can be parsed and satisfies Validate(targetDB, expectedToken).
 //
 // If TRANSACTX_DISPOSABLE_DB_ORCHESTRATED is not "1", or if the contract is missing, malformed,
 // stale, or bound to a different database or token, it returns an error explaining the failure.
@@ -525,12 +525,12 @@ func ValidateDestructiveLifecycleContract(targetDB string) (*OrchestratorLifecyc
 // are seeded or destructive scenarios are executed.
 //
 // Steps:
-// 1. If TRANSACTX_DISPOSABLE_DB_ORCHESTRATED is not "1", returns ("", nil, ErrUnorchestratedLifecycle)
-//    allowing broad test suites to skip cleanly before mutating anything.
-// 2. If pool is nil, returns an error (fail closed).
-// 3. Queries current_database() from pool and verifies it via VerifyPoolIsDisposable.
-// 4. Resolves and validates the lifecycle contract against currentDB via ValidateDestructiveLifecycleContract.
-// 5. Returns currentDB and the validated contract for reuse during teardown/cleanup delegation.
+//  1. If TRANSACTX_DISPOSABLE_DB_ORCHESTRATED is not "1", returns ("", nil, ErrUnorchestratedLifecycle)
+//     allowing broad test suites to skip cleanly before mutating anything.
+//  2. If pool is nil, returns an error (fail closed).
+//  3. Queries current_database() from pool and verifies it via VerifyPoolIsDisposable.
+//  4. Resolves and validates the lifecycle contract against currentDB via ValidateDestructiveLifecycleContract.
+//  5. Returns currentDB and the validated contract for reuse during teardown/cleanup delegation.
 func AuthorizeDestructiveLifecycle(ctx context.Context, pool *pgxpool.Pool) (string, *OrchestratorLifecycleContract, error) {
 	if os.Getenv(EnvDisposableDBOrchestrated) != "1" {
 		return "", nil, ErrUnorchestratedLifecycle
@@ -553,19 +553,19 @@ func AuthorizeDestructiveLifecycle(ctx context.Context, pool *pgxpool.Pool) (str
 // target database, and invocation token.
 //
 // Rules:
-// 1. If cleanupErr == nil:
-//    Status is clean -> shouldFail = false, isDelegated = false.
-// 2. If cleanupErr has status TeardownRequiresExternalDrop (ErrImmutableHistoryBlockedCleanup):
-//    - If contract != nil and contract.Validate(targetDB, expectedToken) == nil:
-//      Teardown ownership is proven for targetDB and this specific invocation.
-//      The immutable-history block is delegated to the orchestrator's guaranteed dropdb lifecycle.
-//      shouldFail = false, isDelegated = true.
-//    - If contract is nil or invalid for targetDB/expectedToken:
-//      Teardown ownership is NOT proven. The cleanup error MUST fail the test.
-//      shouldFail = true, isDelegated = false.
-// 3. If cleanupErr has status TeardownUnexpectedError:
-//    - Regardless of contract, database, or token, unexpected SQL/connection errors MUST fail the test.
-//      shouldFail = true, isDelegated = false.
+//  1. If cleanupErr == nil:
+//     Status is clean -> shouldFail = false, isDelegated = false.
+//  2. If cleanupErr has status TeardownRequiresExternalDrop (ErrImmutableHistoryBlockedCleanup):
+//     - If contract != nil and contract.Validate(targetDB, expectedToken) == nil:
+//     Teardown ownership is proven for targetDB and this specific invocation.
+//     The immutable-history block is delegated to the orchestrator's guaranteed dropdb lifecycle.
+//     shouldFail = false, isDelegated = true.
+//     - If contract is nil or invalid for targetDB/expectedToken:
+//     Teardown ownership is NOT proven. The cleanup error MUST fail the test.
+//     shouldFail = true, isDelegated = false.
+//  3. If cleanupErr has status TeardownUnexpectedError:
+//     - Regardless of contract, database, or token, unexpected SQL/connection errors MUST fail the test.
+//     shouldFail = true, isDelegated = false.
 func EvaluateTestCleanupOutcome(cleanupErr error, contract *OrchestratorLifecycleContract, targetDB string, expectedToken string) (shouldFail bool, isDelegated bool, diag string) {
 	status := ClassifyTeardownError(cleanupErr)
 	switch status {

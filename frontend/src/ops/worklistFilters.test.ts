@@ -4,7 +4,12 @@ import { parseWorklistFilters, worklistSearch } from "./worklistFilters";
 
 describe("URL-backed worklist filters", () => {
   it("round-trips a state, UUID and cursor for refresh and history navigation", () => {
-    const search = worklistSearch({ state: "PENDING_RECONCILIATION", paymentId: "11111111-1111-4111-8111-111111111111", cursor: "abc+/=", limit: 25 });
+    const search = worklistSearch({
+      state: "PENDING_RECONCILIATION",
+      paymentId: "11111111-1111-4111-8111-111111111111",
+      cursor: "abc+/=",
+      limit: 25,
+    });
     const result = parseWorklistFilters(search);
     assert.equal(result.warning, null);
     assert.equal(result.filters.cursor, "abc+/=");

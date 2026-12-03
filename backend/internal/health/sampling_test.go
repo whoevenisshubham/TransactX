@@ -131,12 +131,12 @@ func TestSampleMeasuresElapsedLatency(t *testing.T) {
 }
 
 type mockProbeGate struct {
-	mu            sync.Mutex
-	allowed       bool
-	isProbe       bool
-	releaseCalls  int
-	beforeCalls   int
-	lastTargetID  string
+	mu           sync.Mutex
+	allowed      bool
+	isProbe      bool
+	releaseCalls int
+	beforeCalls  int
+	lastTargetID string
 }
 
 func (m *mockProbeGate) BeforeHealthSample(targetID string, now ...time.Time) (bool, bool) {

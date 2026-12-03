@@ -278,3 +278,67 @@ func TestMissingChildFailsClosedAndLeavesNoSession(t *testing.T) {
 		t.Fatal("failed startup retained session")
 	}
 }
+
+func TestReadyzPassiveLifecycleDoesNotWakeOrPreventIdleShutdown(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	p := NewProcesses(ctx, t.TempDir(), nil, 40*time.Millisecond, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	u, _ := url.Parse("http://127.0.0.1:1")
+	g := NewGateway(u, p, []string{"https://demo.example.org"})
+
+	// 1. Dormant /readyz returns 503 and MUST NOT start processes.
+	w1 := httptest.NewRecorder()
+	g.ServeHTTP(w1, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if w1.Code != http.StatusServiceUnavailable {
+		t.Fatalf("dormant /readyz status = %d, want 503", w1.Code)
+	}
+	p.mu.Lock()
+	dormantSession := p.current
+	p.mu.Unlock()
+	if dormantSession != nil {
+		t.Fatal("dormant /readyz probe woke process group")
+	}
+
+	// 2. Wake services legitimately via Acquire, verify /readyz returns 200 without extending s.last.
+	release, err := p.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w2 := httptest.NewRecorder()
+	g.ServeHTTP(w2, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if w2.Code != http.StatusOK {
+		t.Fatalf("ready /readyz status = %d, want 200", w2.Code)
+	}
+	release()
+
+	// 3. Repeated /readyz polling past idle deadline must NOT keep the group alive.
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		wPoll := httptest.NewRecorder()
+		g.ServeHTTP(wPoll, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+		p.mu.Lock()
+		stopped := p.current == nil
+		p.mu.Unlock()
+		if stopped && wPoll.Code == http.StatusServiceUnavailable {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("/readyz polling prevented idle shutdown")
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	// 4. Readiness polling must use its own rate-limit budget without starving /api/*.
+	g2 := NewGateway(u, acquireFunc(func(context.Context) (func(), error) { return func() {}, nil }), []string{"https://demo.example.org"})
+	for i := 0; i < 65; i++ {
+		w := httptest.NewRecorder()
+		g2.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	}
+	wApi := httptest.NewRecorder()
+	reqApi := httptest.NewRequest(http.MethodGet, "/api/health", nil)
+	g2.ServeHTTP(wApi, reqApi)
+	if wApi.Code == http.StatusTooManyRequests {
+		t.Fatal("exhausting /readyz rate-limit budget starved /api/* availability")
+	}
+}

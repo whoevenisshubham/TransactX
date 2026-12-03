@@ -885,10 +885,10 @@ func TestRuntimeTargetValidatorWiring(t *testing.T) {
 	// Simulate production startup state
 	// Legacy bank health adapters registered in healthTargets
 	healthTargetsMap := map[string]bool{
-		"BANK-A":           true, // legacy bank health adapter key
-		"BANK-B":           true, // legacy bank health adapter key
-		"SWITCH-HEALTH-1":  true, // explicitly configured non-bank health target
-		"EXEC-RAIL-1":      true, // health endpoint for execution target
+		"BANK-A":          true, // legacy bank health adapter key
+		"BANK-B":          true, // legacy bank health adapter key
+		"SWITCH-HEALTH-1": true, // explicitly configured non-bank health target
+		"EXEC-RAIL-1":     true, // health endpoint for execution target
 	}
 	// Bank ownership IDs
 	bankIDsMap := map[string]string{

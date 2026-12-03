@@ -2,239 +2,197 @@
 
 ### Distributed payments, with a visible trail of evidence
 
-TransactX is a payment reliability project with customer, merchant and operator
-workspaces. Send a simulated payment, follow its journey across two independent
-bank participants, and understand what the system can prove when a response goes
-missing.
+[![Release Validation CI](https://github.com/whoevenisshubham/TransactX/actions/workflows/release-validation.yml/badge.svg?branch=feat%2Fuiux-redesign)](https://github.com/whoevenisshubham/TransactX/actions/workflows/release-validation.yml)
+[![Auth & Provider Postgres CI](https://github.com/whoevenisshubham/TransactX/actions/workflows/auth-provider-postgres.yml/badge.svg?branch=feat%2Fuiux-redesign)](https://github.com/whoevenisshubham/TransactX/actions/workflows/auth-provider-postgres.yml)
+![Go 1.27.4](https://img.shields.io/badge/Go-1.27.4-00ADD8?logo=go&logoColor=white)
+![React 19 & TypeScript 7](https://img.shields.io/badge/React_19-TypeScript_7-3178C6?logo=react&logoColor=white)
+![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)
 
-The project combines a Go payment kernel, PostgreSQL financial records and React
-workflows with durable recovery, reconciliation, cryptographic evidence and
-source-grounded investigations. Its central question is practical: **how do you
-recover a payment safely when different services have different observations?**
+TransactX is a simulated, fault-tolerant payment reliability platform built across customer, merchant, and operator workspaces. Send a simulated transfer across two independent bank participants (`bank_a` and `bank_b`), follow its durable saga and double-entry ledger state, inspect independent participant evidence and Merkle bucket commitments, and trace how fenced recovery handles timeouts without phantom debits.
 
-**[Explore the live demo](https://transactx-frontend.vercel.app)** ·
-[Architecture](docs/architecture.md) ·
-[Local setup](docs/runbooks/local-development.md) ·
-[Deployment](deploy/render/README.md) ·
-[Payment kernel reference](docs/reference/payment-kernel.md)
+> **Core engineering question:** *How do you recover a distributed payment safely when independent services hold conflicting or missing observations?*
 
-![TransactX payment receipt, original bank path and cited investigation](docs/images/experience-landing.png)
+**[Explore the hosted demo](https://transactx-frontend.vercel.app)** ·
+**[Scenario Library (`/showcase`)](https://transactx-frontend.vercel.app/showcase)** ·
+**[Visual Gallery](docs/assets/screenshots/README.md)** ·
+**[Canonical Architecture](docs/architecture.md)** ·
+**[Database Reference](docs/database.md)** ·
+**[Local Setup](docs/runbooks/local-development.md)**
 
-## What makes the project interesting
+> [!NOTE]
+> **Branch & Hosting Status:** Production (`https://transactx-frontend.vercel.app`) and the Render API host (`https://transactx-demo-api.onrender.com`) track `release/transactx-v2`. The redesigned frontend (**Obsidian Carbon** dark + **Warm Editorial Alabaster** light) is deployed on the `feat/uiux-redesign` Vercel Preview ([PR #33](https://github.com/whoevenisshubham/TransactX/pull/33)); Render Auto-Deploy is disabled, so the backend enhancements stacked on `feat/uiux-redesign` and `chore/repository-professionalisation` remain staged pending PR review and release promotion.
 
-- **One payment crosses independent services.** A central coordinator works with
-  two bank participants. Each keeps its own records, so recovery must compare
-  observations without inventing a result when one participant is unavailable.
-- **Correctness survives retries.** Stable payment and operation identities,
-  integer money and a double-entry ledger keep repeated requests attached to the
-  original financial attempt.
-- **Reliability is visible in the product.** Customers receive clear payment
-  states; merchants can distinguish completed receipts from uncertain outcomes;
-  operators can inspect the evidence behind both.
-- **Explanations are accountable.** Investigations retain their evidence snapshot,
-  missing observations and exact citations. Optional generated reports pass
-  structured validation and grounding checks before they are accepted.
+| Obsidian Carbon (Dark · `/` Desktop) | Warm Editorial Alabaster (Light · `/` Desktop) |
+| :---: | :---: |
+| [![TransactX Landing Dark](docs/assets/screenshots/landing-dark.png)](docs/assets/screenshots/landing-dark.png) | [![TransactX Landing Light](docs/assets/screenshots/landing-light.png)](docs/assets/screenshots/landing-light.png) |
 
-## Explore a complete workflow
+---
 
-Open **Explore the demo** and choose a workspace. No registration is required for
-the shared demo roles. The separate [scenario library](https://transactx-frontend.vercel.app/showcase)
-provides guided, read-only examples of settlement, uncertainty, recovery,
-projection, integrity, offline use and investigation.
+## Why This Project Exists
 
-| Workspace | A useful path through the product | Access boundary |
+- **Independent Participant Authority:** The central switch orchestrates transfers across two isolated bank schemas (`bank_a`, `bank_b`), each owning its own accounts, operation log, and hold/credit truth.
+- **Retry-Safe Ledger & Saga State:** User-scoped idempotency keys, deterministic bank operation IDs, integer paise amounts (`int64` / `BigInt`), and a balanced double-entry ledger prevent phantom debits or duplicate credits on retries.
+- **Lease-Fenced Recovery Over Silence:** Ambiguous wire timeouts stay explicitly uncertain (`PENDING_RECONCILIATION`) rather than assuming failure; a PostgreSQL-backed transactional outbox and fenced worker (`lease_epoch`) continue safely after crashes.
+- **Accountable Evidence & Cryptographic Proofs:** Reconciliation discrepancies, integrity invariants, scoped `merkle-v1` bucket commitments, and read-only incident investigations keep missing observations and source provenance visible instead of hiding behind smoothed status badges.
+
+---
+
+## Live Product Workspaces
+
+Open **Explore demo** (`/demo`) on the hosted preview to switch between the shared simulation personas (no sign-up required), or browse the [Scenario Library (`/showcase`)](https://transactx-frontend.vercel.app/showcase) for 8 read-only guided stories (`192` deterministic synthetic records). See the complete [Visual Gallery](docs/assets/screenshots/README.md) and [Screenshot Manifest](docs/assets/screenshots/manifest.json) for all 16 live-captured screenshots (`1440×900` desktop + `390×844` mobile).
+
+| Persona / Surface | Capabilities & Reliability Guarantees | Access Boundary |
 | --- | --- | --- |
-| Customer | Open Alice, inspect the bank/account identity, verify a recipient, review an exact amount and open the resulting receipt | Own account, payments and offline intents |
-| Recipient | Open Bob to inspect the receiving side of a transfer and its incoming activity | Separate shared customer account |
-| Merchant | Copy the store identifier, download its QR, inspect incoming payments and separate completed receipts from those awaiting confirmation | Merchant-owned activity |
-| Operator | Filter the worklist, open a payment journey, compare bank observations, ask a scoped investigation question and follow report citations | Read-only public viewer; no money movement or admin access |
+| **Customer** (`/`, `/pay`) | View simulated INR balance (`₹9,779.46`), resolve `name@transactx` recipients, parse decimal amounts into integer paise, review receipts, and queue account-isolated offline intents in IndexedDB (`OfflineIntentQueue` & `DurableUnresolvedStore`). | Own account, payments, and scoped offline queue |
+| **Merchant** (`/merchant`, `/merchant/receive`, `/merchant/settlement`) | Share `store@transactx` payment ID, generate & export SVG/PNG QR codes, monitor incoming receipts separately from awaiting-confirmation transfers, and inspect recorded settlement routes. | Merchant-owned incoming activity |
+| **Operator (`OPS_VIEWER`)** (`/console/worklist`, `/console/analytics`) | Filter the projection-backed recovery worklist, inspect central vs. participant observations, receive SSE refresh hints, view UTC measured windows, and read cited investigations. | Read-only demo viewer; mutations/chaos/reconciliation stay `ADMIN`-gated |
+| **Showcase & Playground** (`/showcase`) | Inspect 8 guided payment scenarios plus client-side interactive demos (Particle Rail Topology, Procedural Web Audio, Dot-Matrix Telemetry Sentinel, 3D Isometric Vault Cube). | Read-only illustrative scenarios |
 
-Private operator screens also cover bank health, routing/circuit controls,
-reconciliation, integrity, Merkle proofs, audit activity and controlled faults.
-They remain behind administrator authorization and are not exposed by the public
-operator demo.
+| Customer Send Flow (`/pay`) | Merchant Receive / QR (`/merchant/receive`) | Operator Analytics (`/console/analytics`) |
+| :---: | :---: | :---: |
+| [![Customer Send](docs/assets/screenshots/customer-send.png)](docs/assets/screenshots/customer-send.png) | [![Merchant Receive QR](docs/assets/screenshots/merchant-receive-qr.png)](docs/assets/screenshots/merchant-receive-qr.png) | [![Operator Analytics](docs/assets/screenshots/operator-analytics.png)](docs/assets/screenshots/operator-analytics.png) |
 
-### Customer: review first, send once
+| Interactive Blueprint Explorer (`/` Modal) | Systems Playground & 3D Vault Cube (`/showcase`) | Mobile Responsive Shell (`390×844`) |
+| :---: | :---: | :---: |
+| [![Blueprint Explorer](docs/assets/screenshots/showcase-blueprint.png)](docs/assets/screenshots/showcase-blueprint.png) | [![Showcase Playground](docs/assets/screenshots/showcase-playground.png)](docs/assets/screenshots/showcase-playground.png) | [![Mobile Customer](docs/assets/screenshots/mobile-customer.png)](docs/assets/screenshots/mobile-customer.png) |
 
-![Customer account balance, identity and scoped activity in the dark theme](docs/images/experience-customer.png)
+---
 
-The account overview brings together the available balance, stored bank identity,
-payment identifier and Send action. Balance masking and filters work within the
-loaded account history. The send flow verifies the recipient, parses decimal
-rupees into integer paise and asks the user to review the transfer before submission.
-Receipts retain the amount, counterparties, route and original reference.
+## System Architecture & Diagrams
 
-### Merchant: a receiving desk with context
+TransactX maintains an 8-diagram Mermaid architecture suite (`docs/diagrams/*.mmd`) with pre-rendered SVGs (`docs/diagrams/*.svg`):
 
-![Merchant receiving workspace with identifier QR and download actions](docs/images/experience-merchant.png)
+[![TransactX System Context Diagram](docs/diagrams/system-context.svg)](docs/diagrams/system-context.svg)
 
-The merchant workspace combines a shareable payment identifier and QR with incoming
-activity and settlement views. Completed receipts and payments awaiting confirmation
-remain distinct. Copy/download actions use the actual account identifier, and
-expanded records retain references, routes and recorded settlement times.
+| Diagram | Topic | Source | Rendered SVG |
+| --- | --- | --- | --- |
+| **System Context** | Actors, SPA, API gateway, banks, PostgreSQL schemas, external OIDC & Gemini boundaries | [system-context.mmd](docs/diagrams/system-context.mmd) | [system-context.svg](docs/diagrams/system-context.svg) |
+| **Containers & Topology** | Single-host Render topology (`api`, `bank-a`, `bank-b`, `worker`, `demo-host`) and internal package flow | [containers.mmd](docs/diagrams/containers.mmd) | [containers.svg](docs/diagrams/containers.svg) |
+| **Payment Saga Flow** | Idempotent intake, Bank A debit hold, Bank B credit, timeout uncertainty, ledger posting, outbox commit | [payment-flow.mmd](docs/diagrams/payment-flow.mmd) | [payment-flow.svg](docs/diagrams/payment-flow.svg) |
+| **Double-Entry Ledger Flow** | Debit/credit postings, account balance conservation (`SUM(entries) = 0`), integer paise invariants | [ledger-flow.mmd](docs/diagrams/ledger-flow.mmd) | [ledger-flow.svg](docs/diagrams/ledger-flow.svg) |
+| **Fenced Recovery Flow** | Worker lease acquisition, `lease_epoch` fencing, participant status probe, safe terminal/pending convergence | [recovery-flow.mmd](docs/diagrams/recovery-flow.mmd) | [recovery-flow.svg](docs/diagrams/recovery-flow.svg) |
+| **Offline Intent Replay** | Service Worker asset caching (`sw.js`), IndexedDB `unresolvedStore` isolation, verified-session replay | [offline-replay.mmd](docs/diagrams/offline-replay.mmd) | [offline-replay.svg](docs/diagrams/offline-replay.svg) |
+| **Deployment Architecture** | Vercel SPA + Render Demo Host + Neon PostgreSQL 18 + GitHub Actions CI | [deployment.mmd](docs/diagrams/deployment.mmd) | [deployment.svg](docs/diagrams/deployment.svg) |
+| **Observability & Evidence** | Outbox projections, SSE hints, bounded tracing spans, Merkle bucket proofs, grounded investigator fallback | [observability.mmd](docs/diagrams/observability.mmd) | [observability.svg](docs/diagrams/observability.svg) |
 
-### Operator: follow the facts through uncertainty
+---
 
-![Operator payment journey and cited investigation in the dark theme](docs/images/experience-operator.png)
+## Tech Stack & Engineering Toolchain
 
-The journey places the authoritative payment outcome beside the original bank
-path, then shows independent observations and their collection times. Missing
-evidence and uncertain financial outcomes remain visible. Technical details are
-available through progressive disclosure; citations reveal their target section,
-scroll to the exact record and focus it. Saved investigations keep their original
-scope rather than presenting an old explanation as a fresh observation.
+| Layer | Technology / Version | Engineering Responsibility |
+| --- | --- | --- |
+| **Core Backend** | **Go `1.27.4`** (`pgx/v5`, `cobra`, `uuid`, `crypto`) | HTTP API gateway (`cmd/api`), participant services (`cmd/bank-a`, `cmd/bank-b`), durable recovery & outbox worker (`cmd/worker`), migration/seed CLIs (`cmd/migrate`, `cmd/demo-seed`), Merkle & reconciliation tools (`cmd/maintain-merkle`, `cmd/rebuild-worklist`) |
+| **Persistence** | **PostgreSQL 18** (`public`, `bank_a`, `bank_b` schemas) | 33 canonical paired migrations (`000001`–`000033`) with SHA-256 checksum validation (`internal/database/migrator.go`), transactional outbox, fenced leases, ledger entries, Merkle commitments, and OIDC/Gemini durability tables |
+| **Frontend SPA** | **React 19**, **TypeScript 7.0.2**, **Vite 8** | Customer, Merchant, Operator, Public, and Showcase workspaces; integer paise input/formatting; View Transitions dark/light theming; procedural Web Audio; Canvas/3D showcase primitives |
+| **Offline & Browser** | **IndexedDB** + static-only **`public/sw.js`** | Account-scoped offline payment intent storage and connectivity-gated replay (API & auth responses never cached) |
+| **Analytics & Anomaly** | **Go + Python (`analytics/`)** | UTC measured 1m/5m windows with statistical baseline default and experimental `IsolationForest` pipeline |
+| **Quality & Security** | **`oxlint`**, **`prettier`**, **`tsc -b`**, **`node --test`**, **Playwright + axe-core**, **`go test -race`**, **`govulncheck v1.10.0`** | Strict static analysis compatible with TypeScript 7, automated race detection, accessibility verification (`320px`–`1440px`), and dependency vulnerability auditing |
 
-Screenshots use intercepted synthetic fixtures of the application UI. They are
-product illustrations; live account activity may differ.
+---
 
-## How reliability works
+## Repository Structure
 
-### Retry-safe settlement
+```text
+TransactX/
+├── analytics/                 # Offline Python IsolationForest feature/experiment pipeline
+├── artifacts/                 # Committed resilience experiment & crash-matrix evidence snapshots
+├── backend/
+│   ├── cmd/                   # 13 Go binaries: api, bank-a, bank-b, worker, migrate, demo-host, demo-seed, etc.
+│   ├── internal/              # Core domain packages: app, bank, chaos, database, http, investigator, ledger,
+│   │                          # payments, projections, reconciliation, recovery, telemetry, anomaly, etc.
+│   └── migrations/            # 33 canonical paired SQL migrations (000001..000033) across public, bank_a, bank_b
+├── deploy/                    # Render host configs, env examples, systemd/native docs, SQL verification queries
+├── docs/                      # Canonical engineering docs (docs/README.md lists canonical vs. historical)
+│   ├── adr/                   # Architecture Decision Records (ADR-032..ADR-040 + ADR M3-7)
+│   ├── api/                   # REST endpoint docs, JSON Schema v2, shared contracts & fixtures
+│   ├── assets/screenshots/    # 16 live-captured screenshots + manifest.json + visual gallery README
+│   ├── diagrams/              # 8 Mermaid (.mmd) specifications & rendered (.svg) diagrams
+│   ├── reference/             # Payment kernel, security/threat model, frontend/event/investigation specs
+│   └── runbooks/              # Local dev, bank recovery, OIDC PKCE, Gemini zero-spend, reconciliation runbooks
+├── frontend/
+│   ├── browser/               # Playwright end-to-end, fixture, accessibility, and offline-shell specs
+│   ├── public/                # Static assets, manifest & static-only service worker (sw.js)
+│   └── src/                   # React features (customer, merchant, ops, public, showcase, shared)
+├── scripts/                   # Cross-platform PowerShell/Shell test, restore, and build orchestration helpers
+├── .github/workflows/         # release-validation.yml, auth-provider-postgres.yml, demo-host-validation.yml
+├── CONTRIBUTING.md            # Development setup, code conventions, PR expectations, and release discipline
+├── SECURITY.md                # Threat model boundaries, responsible disclosure, and demo-environment caveats
+└── render.yaml                # Render multi-process blueprint (Auto-Deploy intentionally disabled)
+```
 
-Money is stored as **integer paise**, avoiding floating-point rounding in payment
-amounts. A **double-entry ledger** records matching debit/credit entries so that
-financial movement can be checked independently of a status label.
+---
 
-**Idempotency** means a retry with the same user-scoped request identity refers to
-the same payment attempt. Stable bank operation identities extend that protection
-to participant calls. PostgreSQL owns central payment state and its ledger;
-participants retain authority over their own operations.
+## Quick Start (Local Development)
 
-### Recovery through uncertain outcomes
+> TransactX binaries do not auto-load `.env` files — inspect `.env.example` and follow [docs/runbooks/local-development.md](docs/runbooks/local-development.md) before starting against a clean PostgreSQL database. **Never point test cleanup or seed commands at a database with non-test financial state.**
 
-![TransactX unknown-outcome recovery sequence across coordinator, PostgreSQL, participant bank and recovery worker](docs/images/architecture-recovery.png)
+### 1. Prerequisites
+- **Go** `1.27.4+`
+- **Node.js** `22 LTS` + `npm`
+- **PostgreSQL** `18` (with `createdb` / `psql` available)
 
-A **durable saga** is a recorded sequence of steps across services, with enough
-state for a worker to continue later. If a response is lost, the worker checks
-the original bank operation. A timeout remains an unknown outcome until evidence
-establishes what happened; recovery can retain pending reconciliation instead of
-mistaking silence for failure.
+### 2. Backend Setup & Migrations
 
-A **transactional outbox** records operational events alongside authoritative
-changes. The worker consumes those durable events to build operator projections
-— convenient read views of the payment history — without making a browser refresh
-responsible for financial correctness.
+```bash
+cp .env.example .env
+# Export DATABASE_URL (and JWT/service secrets; see .env.example and local-development.md)
 
-### Independent bank evidence, reconciliation and proofs
+cd backend
+go run ./cmd/migrate up
+go run ./cmd/demo-seed
 
-Central state, participant observations and recovery attempts are separate sources.
-The operator view exposes their availability and source times so disagreements can
-be investigated explicitly.
+# Start Bank A, Bank B, Switch API, and Recovery Worker in separate terminals:
+go run ./cmd/bank-a
+go run ./cmd/bank-b
+go run ./cmd/api
+go run ./cmd/worker
+```
 
-**Reconciliation** compares records across those sources to find discrepancies.
-**Integrity checks** evaluate persisted financial invariants, including ledger
-consistency. Bounded checks keep their scope visible rather than implying every
-record in the system was examined.
+*(For single-process local/Render orchestration, see [`cmd/demo-host`](backend/cmd/demo-host) and [deploy/render/README.md](deploy/render/README.md).)*
 
-**Merkle commitments** summarize a scoped set of records with a cryptographic root;
-a proof can check a record against that commitment. Maintained roots retain
-participant, time scope, generation and version. Verification rejects the wrong
-scope or a stale maintained root, so a valid-looking hash is not treated as a
-universal proof of payment correctness.
+### 3. Frontend Setup
 
-### Offline intents and account-isolated replay
+```bash
+cd frontend
+npm ci
+npm run dev
+```
 
-An offline payment is first a saved **intent**, not settled money. The client stores
-its stable retry identity locally and waits for connectivity and a verified account
-session. Queues are isolated by account so switching users cannot replay another
-account's saved intent. Exact input/review behavior and the original payment identity
-remain intact across retry.
+---
 
-The service worker caches the static application shell and assets, including fonts.
-API and authentication responses are excluded. Visual updates wait for existing
-tabs to close rather than taking over a payment in progress.
+## Quality Gates & Verification Commands
 
-### Grounded investigations and evidence fallback
+| Domain | Command | What It Verifies |
+| --- | --- | --- |
+| **Backend Tests + Race** | `cd backend && go test -race -count=1 ./...` | Full Go unit & package suite with Go race detector enabled |
+| **Backend Vet & Vuln Scan** | `cd backend && go vet ./... && govulncheck ./...` | Static Go diagnostics and dependency CVE checks |
+| **Frontend Lint & Format** | `cd frontend && npm run lint && npm run format:check` | `oxlint` rules (React/Hooks/a11y/imports) + Prettier formatting |
+| **Frontend Typecheck & Build** | `cd frontend && npm run typecheck && npm run build` | Strict TypeScript 7 (`tsc -b`) + Vite production bundle |
+| **Frontend Unit & Money Suite** | `cd frontend && npm test && npm run test:money` | 140 Node `--test` unit/invariant tests & integer-paise verification (`verify-money.mjs`) |
+| **Playwright Fixture & Offline Specs** | `cd frontend && npm run test:browser:fixtures && npm run test:browser:offline-shell` | Role boundaries, payment/QR/operator flows, a11y (`axe-core`), and offline shell |
 
-The investigator collects a scoped evidence snapshot and relevant runbook passages.
-Optional Gemini produces a structured report containing supported facts,
-interpretation, missing evidence and read-only next checks. Report shape, claims
-and citations are validated against the collected sources; a fluent response does
-not establish a financial outcome.
+---
 
-Saved reports preserve evidence IDs and snapshot provenance. Citations return to
-exact source records. When the provider is unavailable, quota is exhausted, or
-configuration is unusable, the system visibly uses an **evidence summary** instead.
-Login, payments and recovery remain independent of provider availability.
+## Documentation Index
 
-Provider requests use server-only credentials, explicit project/model configuration,
-durable daily request/token caps, bounded concurrency/timeouts and an immediate
-disable switch. There is no paid fallback or periodic manual approval renewal.
+Start with **[docs/README.md](docs/README.md)** for the full map separating **canonical engineering references** from preserved historical milestone archives:
 
-## Architecture and technology
+- **[Canonical Architecture](docs/architecture.md)** & **[Database Reference](docs/database.md)**
+- **[Payment Kernel Engineering Reference](docs/reference/payment-kernel.md)** & **[Security & Threat Model](docs/reference/security-and-threat-model.md)**
+- **[Testing & Benchmarks Reference](docs/reference/testing-and-benchmarks.md)**
+- **[Operational & Integration Runbooks](docs/README.md#deployment-operations--runbooks)** (Recovery, Merkle proofs, Google OIDC PKCE, Gemini Zero-Spend Bounded Admission)
+- **[Contributing Guide](CONTRIBUTING.md)** & **[Security Policy](SECURITY.md)**
 
-![TransactX system architecture spanning React SPA, Go API, Bank A and Bank B services, PostgreSQL and recovery worker](docs/images/architecture-system.png)
+---
 
-The hosted demo runs separate API, participant and worker processes on one Render
-host, with central and participant schemas in Neon. Shared hosting does not merge
-their financial authority. Bank/database ports stay private; the gateway exposes
-bounded HTTPS admission to the application. The frontend uses the configured API
-origin and application JWTs. SSE carries refresh hints for operational views,
-not bank-health verdicts.
+## Simulation Boundaries & Demo Limitations
 
-| Layer | Implementation and purpose |
-| --- | --- |
-| Payment coordinator and participants | Go HTTP services and typed bank adapters; durable cross-service payment steps |
-| Financial persistence | PostgreSQL 18; central double-entry ledger and independent participant records |
-| Recovery and operational views | Durable worker state and transactional outbox projections |
-| Client | React, TypeScript, Vite, IndexedDB and static-only service worker; self-hosted DM Sans |
-| Identity | Application JWT; Google OIDC with PKCE and a one-time application exchange |
-| Investigation | Canonical evidence, lexical runbook retrieval, structured validation and optional Gemini |
-| Analytics | Durable measured windows and a statistical baseline; IsolationForest remains experimental |
-| Operations | Reconciliation, integrity/Merkle checks, audit records and telemetry context |
+- **Simulated Financial Network:** All balances, accounts (`alice@transactx`, `bob@transactx`, `store@transactx`), and QR codes are simulated in integer paise. No real banking rails, UPI/NPCI networks, or real money are involved.
+- **Public Operator Restrictions:** The shared `OPS_VIEWER` persona is strictly read-only. Reconciliation runs, chaos fault injection, routing overrides, and Merkle proof administration require explicit `ADMIN` authorization.
+- **External Integrations & Free-Tier Hosting:** Optional Google OIDC (`Testing` audience) and bounded Gemini investigation synthesis fail gracefully to local session fallback and deterministic evidence summaries when unconfigured or quota-capped. The Render free-tier backend sleeps between visits, so cold-start requests can take several seconds.
 
-## Engineering evidence
+---
 
-Checks are tied to their source and environment. The following provide useful
-entry points for a deeper review:
+## Contributors & Attribution
 
-| Evidence | What it covers |
-| --- | --- |
-| [Release validation CI](.github/workflows/release-validation.yml) | Backend/race/frontend gates and explicitly isolated lifecycle checks |
-| [Auth/provider PostgreSQL CI](.github/workflows/auth-provider-postgres.yml) | Disposable PostgreSQL, fresh/legacy migrations, OIDC/Gemini persistence and optional-provider composition; required tests must pass rather than skip |
-| [Browser checks](frontend/browser) | Role boundaries, payment review, QR actions, reports/citations, failure states, accessibility, responsive layouts and offline shell behavior |
-| [Reconciliation experiments](docs/reconciliation-experiments.md) | Recorded controlled measurements with their original scope |
-| [Resilience experiments](docs/resilience-experiments.md) | Recorded environments, recovery scenarios and explicit limitations |
-
-The [delivery report](docs/next-gen/DELIVERY_REPORT.md) records source-specific hosted
-and operational acceptance, including real consent/provider/offline evidence and
-outstanding exclusions. Fixture screenshots and green CI are not substitutes for
-live integration or native process-crash evidence.
-
-## Setup and maintained guides
-
-Use the linked guides for commands, private configuration, all canonical migrations
-and separate API/bank/worker startup. The binaries do not automatically load dotenv
-files. Never point initialization or destructive test cleanup at an existing
-financial dataset.
-
-- [Local development](docs/runbooks/local-development.md)
-- [Existing free Render/Vercel/Neon deployment](deploy/render/README.md)
-- [Google sign-in setup](docs/runbooks/google-sign-in.md)
-- [Gemini configuration and durable limits](docs/runbooks/gemini-zero-spend.md)
-- [Guarded synthetic demo enrichment](docs/runbooks/demo-enrichment.md)
-- [Payment kernel engineering reference](docs/reference/payment-kernel.md)
-
-## Demo limitations
-
-This is an engineering simulation: no real money, real banks or UPI/NPCI transfers.
-Shared demo activity is visible to other visitors and has bounded capacity. Private
-Google access currently uses an External/Testing audience; new private accounts
-start at zero. The free API sleeps between visits, so the first authenticated
-request can be slow; there is no periodic keepalive to mask that behavior.
-
-Illustrative scenarios are prewritten examples and never become live observations
-or model-calibration data. Provider review is bound to the actual key/project/model,
-without time-based renewal; the app cannot independently guarantee billing state
-or permanent free-tier availability. Standalone native Linux installation
-certification and unverified scheduled-backup/RPO work are separate operational
-deliverables, not claims of the hosted demo.
-
-## Contributors and attribution
-
-TransactX is collaborative work. Original authorship is preserved in
-[Git history](https://github.com/whoevenisshubham/TransactX/commits/) and
-[contributors](https://github.com/whoevenisshubham/TransactX/graphs/contributors).
-Third-party licenses, self-hosted font licensing and benchmark provenance are
-retained. Product artwork is original; commercial reference-site assets are not
-copied into the project.
+TransactX is collaborative work whose full authorship and evolution are recorded in [Git history](https://github.com/whoevenisshubham/TransactX/commits/) and [contributors](https://github.com/whoevenisshubham/TransactX/graphs/contributors). Third-party dependency licenses and self-hosted font attributions are retained in [dependency-inventory.md](docs/repository-professionalisation/dependency-inventory.md).

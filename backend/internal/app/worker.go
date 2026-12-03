@@ -20,6 +20,7 @@ type Worker struct {
 	config  config.Config
 	logger  *slog.Logger
 	stopCh  chan struct{}
+	mu      sync.Mutex
 	cancel  context.CancelFunc
 	wg      sync.WaitGroup
 	running atomic.Bool
@@ -58,8 +59,15 @@ func (w *Worker) Run(ctx context.Context) error {
 	defer w.running.Store(false)
 
 	runCtx, cancel := context.WithCancel(ctx)
+	w.mu.Lock()
 	w.cancel = cancel
-	defer cancel()
+	w.mu.Unlock()
+	defer func() {
+		cancel()
+		w.mu.Lock()
+		w.cancel = nil
+		w.mu.Unlock()
+	}()
 
 	hasJobs := false
 
@@ -230,7 +238,7 @@ func (w *Worker) Run(ctx context.Context) error {
 						SELECT id FROM investigation_jobs
 						WHERE status = 'queued' OR (status = 'running' AND lease_expires_at < NOW())
 						ORDER BY created_at ASC
-						LIMIT 1 FOR UPDATE SKIP LOCKED
+						LIMIT 1
 					`).Scan(&jobID)
 					if err == nil {
 						w.logger.Info("worker executing investigator job", "job_id", jobID)
@@ -306,8 +314,11 @@ func (w *Worker) Stop() {
 		default:
 			close(w.stopCh)
 		}
-		if w.cancel != nil {
-			w.cancel()
+		w.mu.Lock()
+		cancel := w.cancel
+		w.mu.Unlock()
+		if cancel != nil {
+			cancel()
 		}
 	}
 }
